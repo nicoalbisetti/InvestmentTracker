@@ -129,9 +129,12 @@ def list_entities(db: Session = Depends(get_exp_db)):
 
 
 @router.get("/review/merchant-groups")
-def merchant_groups(limit: int = Query(200, ge=1, le=1000), db: Session = Depends(get_exp_db)):
-    """Pendientes agrupados por comercio, de mayor a menor monto."""
-    return merchants.pending_groups(db, limit)
+def merchant_groups(
+    limit: int = Query(200, ge=1, le=1000), q: Optional[str] = None, sign: Optional[str] = Query(None, pattern="^(positive|negative)$"),
+    country: Optional[str] = Query(None, pattern="^(AR|BR)$"), db: Session = Depends(get_exp_db),
+):
+    """Pendientes agrupados por comercio, de mayor a menor monto. Filtros: q (texto), sign y country."""
+    return merchants.pending_groups(db, limit, q, sign, country)
 
 
 class GroupRule(BaseModel):

@@ -119,3 +119,26 @@ def test_review_endpoints(client, db):
     assert client.post("/api/expenses/rules/reapply").json() == {"reclassified": 0, "resolved": 0}
     r = client.post("/api/expenses/rules", json={"pattern": "XYZ", "set_kind": "expense", "set_needs_review": True}).json()
     assert r["set_needs_review"] is True
+
+
+def test_groups_filters_by_text_sign_and_country_before_the_limit(db):
+    ar = ExpAccount(name="AR", institution="X", country="AR", kind="bank", currency="BRL")
+    br = ExpAccount(name="BR", institution="X", country="BR", kind="bank", currency="BRL")
+    db.add_all([ar, br]); db.commit()
+    pending(db, ar, "CAFÉ MARTÍNEZ", -50); pending(db, ar, "GRAN SUPERMERCADO", -5000)
+    pending(db, br, "Cafeteria Brasil", -30); pending(db, ar, "SILVINA CAFE", 70)
+    assert [g["key"] for g in merchants.pending_groups(db, q="cafe")] == ["SILVINACAFE", "CAFEMARTINEZ", "CAFETERIABRASIL"]
+    assert [g["key"] for g in merchants.pending_groups(db, q="CAFÉ", sign="negative")] == ["CAFEMARTINEZ", "CAFETERIABRASIL"]
+    assert [g["key"] for g in merchants.pending_groups(db, q="cafe", sign="negative", country="BR")] == ["CAFETERIABRASIL"]
+    # el filtro se aplica antes del límite: un comercio chico aparece aunque no esté entre los primeros
+    assert [g["key"] for g in merchants.pending_groups(db, limit=1, q="martinez")] == ["CAFEMARTINEZ"]
+    assert merchants.pending_groups(db, q="no existe") == []
+
+
+def test_groups_endpoint_filters(client, db):
+    a = acct(db)
+    pending(db, a, "PADARIA ZE", -10); pending(db, a, "FARMACIA UNO", -20)
+    r = client.get("/api/expenses/review/merchant-groups", params={"q": "farmacia"}).json()
+    assert [g["key"] for g in r] == ["FARMACIAUNO"]
+    assert client.get("/api/expenses/review/merchant-groups", params={"sign": "x"}).status_code == 422
+    assert client.get("/api/expenses/review/merchant-groups", params={"country": "ZZ"}).status_code == 422
