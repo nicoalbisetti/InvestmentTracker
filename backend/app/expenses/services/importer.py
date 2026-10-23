@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.expenses.models import ExpAccount, ExpImportBatch, ExpLink, ExpTransaction
 from app.expenses.models.fx_rate import PAIR_USDARS, PAIR_USDBRL
 from app.expenses.parsers import NeedsDueDate, detect_parser
+from app.expenses.parsers._pdf import is_encrypted
 from app.expenses.parsers.base import ParseError
 from app.expenses.services import fx, linking
 from app.expenses.services.classifier import Classifier
@@ -41,6 +42,9 @@ def create_preview(db: Session, data: bytes, filename: str, account_id: Optional
     # los PDF se detectan por contenido (necesitan el archivo completo); los CSV, por su cabecera
     parser = detect_parser(filename, data if data[:5] == b"%PDF-" else data[:4096])
     if parser is None:
+        if data[:5] == b"%PDF-" and is_encrypted(data):
+            raise ImportError_(422, "El PDF está protegido con clave: definí la variable de entorno INTER_PDF_PASSWORD "
+                                    "en el entorno del backend (y reinicialo), o la clave es incorrecta")
         raise ImportError_(422, "Formato no reconocido")
 
     # El parser lee desde disco; el nombre original no se persiste (puede contener nº de cuenta).
