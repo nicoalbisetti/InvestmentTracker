@@ -124,20 +124,30 @@ function MonthlyTooltip({ active, payload, label, transactions }: any) {
       )}
       {monthTxns.length > 0 && (
         <div className="mt-2 border-t border-gray-200 dark:border-gray-700 pt-2">
-          <p className="text-xs text-gray-500 mb-1">Movimientos ({monthTxns.length}):</p>
+          <p className="text-xs text-gray-500 mb-1">Movimientos del mes ({monthTxns.length}):</p>
           {(() => {
+            // La API manda los rescates como importe positivo y las ventas de acciones como negativo; para el neto
+            // todo cuenta por su valor absoluto: aplicación/compra suman y rescate/venta restan.
             const sign = (t: MonthlyTransaction) => (['aplicacion', 'compra'].includes(t.type) ? 1 : -1);
+            const abs = (t: MonthlyTransaction) => Math.abs(t.amount_brl ?? 0);
+            const inflow = monthTxns.filter(t => sign(t) === 1).reduce((a, t) => a + abs(t), 0);
+            const outflow = monthTxns.filter(t => sign(t) === -1).reduce((a, t) => a + abs(t), 0);
             // el tooltip no puede scrollear (se cierra al mover el mouse): se muestran los mayores y el resto resumido
             const MAX = 8;
-            const top = [...monthTxns].sort((a, b) => Math.abs(b.amount_brl ?? 0) - Math.abs(a.amount_brl ?? 0)).slice(0, MAX);
+            const top = [...monthTxns].sort((a, b) => abs(b) - abs(a)).slice(0, MAX);
             return (
               <>
+                <p className="text-xs mb-1">
+                  <span className="text-green-600 dark:text-green-400">Entradas +{fmtBRL(inflow)}</span>{' · '}
+                  <span className="text-red-600 dark:text-red-400">Salidas −{fmtBRL(outflow)}</span>{' = '}
+                  <span className="font-semibold">{inflow - outflow < 0 ? '−' : ''}{fmtBRL(Math.abs(inflow - outflow))}</span>
+                </p>
                 {top.map((t, i) => {
                   const isPositive = sign(t) === 1;
                   return (
                     <p key={i} className="text-xs">
                       <span className={isPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
-                        {isPositive ? '+' : ''}{fmtBRL(t.amount_brl)}
+                        {isPositive ? '+' : '−'}{fmtBRL(abs(t))}
                       </span>
                       {' '}
                       <span className="text-gray-500 dark:text-gray-500 italic text-[10px]">{t.type}</span>
