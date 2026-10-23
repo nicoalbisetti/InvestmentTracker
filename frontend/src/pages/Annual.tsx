@@ -124,21 +124,34 @@ function MonthlyTooltip({ active, payload, label, transactions }: any) {
       )}
       {monthTxns.length > 0 && (
         <div className="mt-2 border-t border-gray-200 dark:border-gray-700 pt-2">
-          <p className="text-xs text-gray-500 mb-1">Movimientos:</p>
-          {monthTxns.map((t, i) => {
-            const isPositive = ['aplicacion', 'compra'].includes(t.type);
+          <p className="text-xs text-gray-500 mb-1">Movimientos ({monthTxns.length}):</p>
+          {(() => {
+            const sign = (t: MonthlyTransaction) => (['aplicacion', 'compra'].includes(t.type) ? 1 : -1);
+            // el tooltip no puede scrollear (se cierra al mover el mouse): se muestran los mayores y el resto resumido
+            const MAX = 8;
+            const top = [...monthTxns].sort((a, b) => Math.abs(b.amount_brl ?? 0) - Math.abs(a.amount_brl ?? 0)).slice(0, MAX);
             return (
-              <p key={i} className="text-xs">
-                <span className={isPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
-                  {isPositive ? '+' : ''}{fmtBRL(t.amount_brl)}
-                </span>
-                {' '}
-                <span className="text-gray-500 dark:text-gray-500 italic text-[10px]">{t.type}</span>
-                {' '}
-                <span className="text-gray-600 dark:text-gray-400">{t.instrument_name}</span>
-              </p>
+              <>
+                {top.map((t, i) => {
+                  const isPositive = sign(t) === 1;
+                  return (
+                    <p key={i} className="text-xs">
+                      <span className={isPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
+                        {isPositive ? '+' : ''}{fmtBRL(t.amount_brl)}
+                      </span>
+                      {' '}
+                      <span className="text-gray-500 dark:text-gray-500 italic text-[10px]">{t.type}</span>
+                      {' '}
+                      <span className="text-gray-600 dark:text-gray-400">{t.instrument_name}</span>
+                    </p>
+                  );
+                })}
+                {monthTxns.length > MAX && (
+                  <p className="text-[10px] text-gray-500 mt-1">… y {monthTxns.length - MAX} movimientos más (ver en Transacciones)</p>
+                )}
+              </>
             );
-          })}
+          })()}
         </div>
       )}
     </div>
