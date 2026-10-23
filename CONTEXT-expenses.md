@@ -70,6 +70,7 @@ Convención de signo: movimiento que saca dinero < 0. En tarjetas: consumo < 0, 
 | `mercadopago_pdf` | PDF en pesos + sección en dólares | Descripción multilínea por **celdas** (filetes) y coordenadas; filas USD con sus checks |
 | `santander_ar_account_pdf` | PDF cuenta Santander AR | Celdas por filetes, columnas caja de ahorro/cuenta corriente, fecha centrada verticalmente; ignora páginas de consumos de tarjeta |
 | `santander_ar_card_pdf` | PDF resumen VISA y AMEX Santander | Una línea = un movimiento por columnas (x); año/mes arrastrados; `SU PAGO` = pesos efectivamente debitados (incluye USD × TC); `TRANSFERENCIA DEUDA` = `fx_conversion` |
+| `inter_card_pdf` | Fatura tarjeta Inter, PDF **con clave** | Clave en la variable de entorno `INTER_PDF_PASSWORD` del backend (o la opción `pdf_password`); no se guarda ni se loguea. Detalle por tarjeta (adicionales/virtuales), créditos y pago de la fatura anterior con su fecha real; checks: Σ consumos = "Despesas do mês", despesas + juros − antecipado = "Fatura atual", "Total CARTÃO" por tarjeta |
 
 **Checks de validación** (por archivo; si alguno falla, confirmar exige `force`): saldo corrido, saldo final declarado,
 Σ entradas/salidas, líneas con fecha parseadas, y para tarjetas AR `saldo anterior − pagos + movimientos = DEBITAREMOS`
