@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.expenses.db import get_exp_db
 from app.expenses.models import ExpAccount, ExpCategory, ExpEntity, ExpRule, ExpTransaction
 from app.expenses.models.transaction import KINDS
-from app.expenses.services import linking, rules as rules_svc
+from app.expenses.services import linking, rule_suggest, rules as rules_svc
 from app.expenses.services.normalize import match_key
 
 router = APIRouter(prefix="/api/expenses", tags=["expenses"])
@@ -81,6 +81,7 @@ class TxPatch(BaseModel):
     counterparty_account_id: Optional[int] = None
     exclude_from_audit: Optional[bool] = None
     create_rule: bool = False
+    extend_rule_id: Optional[int] = None
 
 
 class BulkPatch(BaseModel):
@@ -127,6 +128,21 @@ def patch_transaction(tx_id: int, body: TxPatch, db: Session = Depends(get_exp_d
                        amount_sign="positive" if t.amount > 0 else "negative", origin="manual",
                        set_category_id=t.category_id, set_entity_id=t.entity_id, account_id=None)
         db.add(rule); db.flush()
+        db.commit()
+        applied = rules_svc.apply_rule_to_pending(db, rule)
+    elif body.extend_rule_id is not None:
+        rule = db.get(ExpRule, body.extend_rule_id)
+        if rule is None:
+            raise HTTPException(404, "Regla inexistente")
+        if rule.origin == "seed":
+            raise HTTPException(409, "Las reglas semilla no se amplían: creá una regla nueva")
+        if not rule_suggest.compatible(rule, account_id=t.account_id, entity_id=t.entity_id) or \
+                (rule.set_kind, rule.set_category_id, rule.field) != (t.kind, t.category_id, "merchant_normalized"):
+            raise HTTPException(422, "La regla no es compatible con este movimiento (cuenta, entidad, tipo o categoría)")
+        key = match_key(t.merchant_normalized or t.description_raw)
+        if not key:
+            raise HTTPException(422, "No hay comercio para ampliar la regla")
+        rule.pattern = rule_suggest.extend_pattern(rule.pattern, key)
         db.commit()
         applied = rules_svc.apply_rule_to_pending(db, rule)
     db.commit()

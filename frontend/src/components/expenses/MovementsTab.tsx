@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  bulkPatch, getAccounts, getCategories, getEntities, getTransactions, patchTransaction, previewRule,
+  bulkPatch, getAccounts, getCategories, getEntities, getTransactions, patchTransaction, previewRule, suggestRules, conflictSummary,
   ExpAccount, ExpCategory, ExpEntity, ExpTx,
 } from '../../api/expenses';
 import Combobox from './Combobox';
@@ -56,15 +56,27 @@ export default function MovementsTab() {
   const edit = async (t: ExpTx, change: { kind?: string; category_id?: number | null; entity_id?: number | null; counterparty_account_id?: number | null }) => {
     const body: Record<string, unknown> = { ...change };
     if (makeRule && t.merchant) {
-      const probe = await previewRule({
-        pattern: matchKey(t.merchant), field: 'merchant_normalized', set_kind: change.kind ?? t.kind,
-        amount_sign: t.amount > 0 ? 'positive' : 'negative',
-      });
-      if (!confirm(`Se creará una regla para "${t.merchant}" y se aplicará a ${probe.count} movimiento(s) pendiente(s). ¿Continuar?`)) return;
-      body.create_rule = true;
+      const kind = change.kind ?? t.kind;
+      const categoryId = change.category_id !== undefined ? change.category_id : t.category_id;
+      const sug = await suggestRules({ tx_id: t.id, kind, category_id: categoryId, entity_id: change.entity_id });
+      const cand = sug.candidates[0];
+      if (cand && confirm(
+        `Ya existe una regla parecida: ${cand.rule.pattern}\n\n¿Ampliarla a: ${cand.proposed_pattern}?\n(Cancelar = crear una regla nueva)` +
+        `${conflictSummary(cand.conflicts) ? `\n\n${conflictSummary(cand.conflicts)}` : ''}`)) {
+        body.extend_rule_id = cand.rule.id;
+      } else {
+        const probe = await previewRule({
+          pattern: matchKey(t.merchant), field: 'merchant_normalized', set_kind: kind, set_category_id: categoryId,
+          amount_sign: t.amount > 0 ? 'positive' : 'negative',
+        });
+        const warn = conflictSummary(probe.conflicts);
+        if (!confirm(`Se creará una regla para "${t.merchant}" y se aplicará a ${probe.count} movimiento(s) pendiente(s). ¿Continuar?${warn ? `\n\n${warn}` : ''}`)) return;
+        body.create_rule = true;
+      }
     }
     const r = await patchTransaction(t.id, body);
-    setMsg(r.rule_applied_to != null && body.create_rule ? `Regla creada: reclasificó ${r.rule_applied_to} movimiento(s)` : '');
+    setMsg(r.rule_applied_to != null && body.create_rule ? `Regla creada: reclasificó ${r.rule_applied_to} movimiento(s)`
+      : r.rule_applied_to != null && body.extend_rule_id ? `Regla ampliada: reclasificó ${r.rule_applied_to} movimiento(s)` : '');
     load();
   };
 

@@ -144,6 +144,9 @@ PTAX venta (BCB Olinda; sólo días hábiles → día anterior) y MEP venta (arg
 | POST | `/links/{id}/confirm`, `/links/{id}/reject` | |
 | GET | `/audit/investments?from&to` | Auditoría de sólo lectura |
 | GET/POST | `/rules`, `/rules/preview` | Reglas; vista previa de impacto; alta con `apply_to_pending` |
+| POST | `/rules/suggest` | `{tx_id,kind?,category_id?,entity_id?}`: reglas existentes (mismo campo/signo/tipo/categoría/cuenta/entidad, fragmento común ≥8) que conviene ampliar, con `proposed_pattern` y `conflicts`; `PATCH /transactions/{id}` con `extend_rule_id` las amplía en vez de crear otra |
+| GET | `/rules/similar-groups` | Grupos de reglas manuales activas redundantes y el patrón único que las reemplazaría (fragmento común ≥12, si no alternativas `A\|B\|C`; ignora ruido genérico del banco) |
+| POST | `/rules/unify` | `{rule_ids,pattern}`: crea una regla (firma común, prioridad mínima), reasigna `rule_id` de los movimientos que matchean y borra las viejas, todo en una transacción; las semilla no se unifican |
 | PATCH/DELETE | `/rules/{id}` | Editar (una semilla editada pasa a `manual` y las recargas ya no la pisan; `apply_to_pending`) / borrar (sólo manuales: las semilla se desactivan) |
 | POST | `/rules/reorder` | `{ids:[todas]}`: orden de evaluación; sólo cambian de prioridad las reglas que se mueven |
 | POST | `/rules/reapply?include_rule_rows=` | Pasa los pendientes (no manuales) por las reglas vigentes; con `include_rule_rows=true` re-evalúa también las ya clasificadas por una regla |

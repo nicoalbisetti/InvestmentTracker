@@ -53,8 +53,24 @@ export const getTransactions = (params: Params): Promise<{ total: number; page: 
 export const patchTransaction = (id: number, d: Body) =>
   client.patch(`${B}/transactions/${id}`, d).then(r => r.data);
 export const bulkPatch = (d: Body) => client.post(`${B}/transactions/bulk`, d).then(r => r.data);
-export const previewRule = (d: Body): Promise<{ count: number }> =>
+export interface RuleConflicts {
+  manual: { count: number; sample: { id: number; description: string }[] };
+  other_rules: { rule_id: number; count: number }[];
+  shadowed_by: number[];
+  lost: { count: number };
+}
+export const previewRule = (d: Body): Promise<{ count: number; conflicts: RuleConflicts }> =>
   client.post(`${B}/rules/preview`, d).then(r => r.data);
+
+/** Texto en español con los conflictos de una regla; vacío si no hay ninguno. */
+export const conflictSummary = (c: RuleConflicts): string => {
+  const parts: string[] = [];
+  if (c.manual.count) parts.push(`${c.manual.count} movimiento(s) clasificados a mano con otra categoría/tipo`);
+  for (const o of c.other_rules) parts.push(`${o.count} movimiento(s) hoy clasificados por la regla #${o.rule_id} con otra categoría/tipo`);
+  if (c.shadowed_by.length) parts.push(`la(s) regla(s) #${c.shadowed_by.join(', #')} tienen prioridad sobre esta`);
+  if (c.lost.count) parts.push(`${c.lost.count} movimiento(s) dejarían de matchear`);
+  return parts.length ? `⚠ Conflictos:\n- ${parts.join('\n- ')}` : '';
+};
 export const getImports = (): Promise<Batch[]> => client.get(`${B}/imports`).then(r => r.data);
 export const uploadImport = (file: File, accountId?: number, dueDate?: string): Promise<Batch> => {
   const f = new FormData();
@@ -138,6 +154,18 @@ export const createRule = (d: RuleInput): Promise<ExpRule & { applied: number }>
 export const patchRule = (id: number, d: RuleInput): Promise<ExpRule & { applied: number }> => client.patch(`${B}/rules/${id}`, d).then(r => r.data);
 export const deleteRule = (id: number) => client.delete(`${B}/rules/${id}`).then(r => r.data);
 export const reorderRules = (ids: number[]): Promise<{ moved: number }> => client.post(`${B}/rules/reorder`, { ids }).then(r => r.data);
+export interface SuggestCandidate { rule: ExpRule; proposed_pattern: string; conflicts: RuleConflicts }
+export const suggestRules = (d: { tx_id: number; kind?: string; category_id?: number | null; entity_id?: number | null }):
+  Promise<{ key: string; candidates: SuggestCandidate[]; new_rule_conflicts: RuleConflicts }> =>
+  client.post(`${B}/rules/suggest`, d).then(r => r.data);
+export interface SimilarGroup {
+  rule_ids: number[]; rules: ExpRule[]; proposed_pattern: string; priority: number;
+  matched: { count: number; sample: { id: number; description: string }[] }; conflicts: RuleConflicts;
+}
+export const getSimilarGroups = (): Promise<SimilarGroup[]> => client.get(`${B}/rules/similar-groups`).then(r => r.data);
+export const unifyRules = (d: { rule_ids: number[]; pattern: string }):
+  Promise<{ rule: ExpRule; deleted: number[]; repointed: number; applied: number }> =>
+  client.post(`${B}/rules/unify`, d).then(r => r.data);
 export const createCategory = (name: string) => client.post(`${B}/categories`, { name }).then(r => r.data);
 
 export interface FxRate { date: string; rate: number; source: string }

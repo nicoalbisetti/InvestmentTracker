@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Modal from '../ui/Modal';
 import Combobox from './Combobox';
+import RuleCleanupModal from './RuleCleanupModal';
 import {
   apiErrorDetail, createRule, deleteRule, ExpAccount, ExpCategory, ExpEntity, ExpRule, getAccounts, getCategories, getEntities,
   getRules, patchRule, previewRule, reorderRules, RuleInput,
@@ -47,6 +48,7 @@ export default function RulesTab() {
   const [impact, setImpact] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
+  const [cleanup, setCleanup] = useState(false);
 
   const load = useCallback(() => { getRules().then(setRules).catch(() => setError('No se pudieron cargar las reglas')); }, []);
   useEffect(() => {
@@ -117,6 +119,7 @@ export default function RulesTab() {
           <select className="input text-sm py-1.5" value={origin} onChange={e => setOrigin(e.target.value)}>
             <option value="">Todas</option><option value="seed">Semilla</option><option value="manual">Manuales</option></select></div>
         <button className="btn-primary text-sm py-1.5" onClick={() => { setEditing({ id: null, form: EMPTY }); setImpact(null); setError(''); }}>+ Nueva regla</button>
+        <button className="btn-secondary text-sm py-1.5" onClick={() => setCleanup(true)}>Limpiar reglas similares</button>
         <span className="text-xs text-slate-400">
           {rules.length} reglas · se evalúan de arriba hacia abajo y gana la primera que coincide.
           {filtering ? ' Quitá los filtros para reordenar arrastrando.' : ' Arrastrá una fila para cambiar su prioridad.'}
@@ -162,6 +165,7 @@ export default function RulesTab() {
         </table>
       </div>
 
+      <RuleCleanupModal open={cleanup} onClose={() => setCleanup(false)} onDone={load} />
       <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing?.id == null ? 'Nueva regla' : 'Editar regla'} size="xl">
         {editing && (
           <div className="space-y-3 text-sm">
