@@ -1,7 +1,7 @@
 # CONTEXT.md — InvestmentTracker
 
 > Documento de contexto para nuevas sesiones de Claude Code / Claude.ai.
-> Refleja el estado REAL del código al 2 Nov 2026 (actualizado: módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
+> Refleja el estado REAL del código al 4 Nov 2026 (actualizado: recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
 
 ---
 
@@ -699,6 +699,8 @@ Módulo de gastos con pestañas por `?tab=`: **Resumen** (KPIs, barras apiladas 
 - Calcula y persiste `gain` y `gain_pct` en `MonthlyPosition` para acciones/FIIs con Modified Dietz usando trades del mes y balance del mes anterior.
 - `recalculate_equity_positions(instrument_id, from_date, db)` crea la fila de `MonthlyPosition` que falte para **cada mes** entre `from_date` y el mes actual (no solo el primero) antes de recalcular. Así una compra/venta (nueva o con fecha vieja) siempre genera posición hasta el mes en curso, sin depender de rolar los meses manualmente en Positions (`ensure-month`/`copy-previous-month`). Ver sección "Recálculo de posiciones desde operaciones" más abajo.
 - Si una fila queda sin `unit_price` (mes recién creado), busca el precio en Yahoo Finance: cierre de fin de mes para meses cerrados, precio del día para el mes en curso. Con eso calcula `balance_brl`/`balance_usd`, y para instrumentos USD persiste el `usd_rate` usado (de `quotes`, mensual) en la fila.
+- `_fetch_month_end_price` descarta filas con `Close = NaN` (Yahoo las devuelve para el día en curso antes del cierre) y usa el último cierre válido; sin esto una operación cargada en horario de mercado quedaba sin precio ni saldo y no aparecía en Posiciones (que exige `balance > 0`).
+- Si tras aplicar las operaciones del mes `quantity == 0` (venta total) fuerza `balance_brl = 0` y `balance_usd = 0`, tenga o no `unit_price`. Antes el `balance_usd` de un instrumento BRL quedaba con el valor previo y inflaba el total en USD.
 
 ### `services/importer.py`
 - Importa el Excel genérico (Inversiones.xlsx) con 6 hojas
@@ -793,6 +795,7 @@ El cliente Axios inyecta `X-Env: demo` si `localStorage.app_env === "demo"`.
 - [x] Edición inline de unit_price en Posiciones: celda P. Unit. clickeable para accion/fii; PATCH /api/positions/{mp_id}/unit-price recalcula balances en cascada con fallback usd_rate; sincroniza PortfolioSnapshot del mes afectado
 - [x] Proventos en moneda del instrumento: grillas Pagado y Previsión cargan/muestran USD para instrumentos USD; backend guarda `amount_native` + BRL convertido con cotización del mes; migración automática `_migrate_provento_native_amounts`
 - [x] Edición inline de avg_price (precio medio) en Posiciones para accion/fii; `recalculate_equity_positions` ya NO pisa avg_price (flag `RECALCULATE_AVG_PRICE = False` en equity_recalculate.py), solo recalcula quantity/balances. El precio medio de operaciones (summary) sigue calculándose desde las MonthlyPosition.
+- [x] Fix recálculo de operaciones: ITUB4 no aparecía en Posiciones (Yahoo devolvía `Close=NaN` para hoy) y FIIs/acciones vendidos por completo conservaban `balance_usd` (VILG12, PATL11, BHIA3). Tests en `backend/tests/test_equity_recalculate_price.py` y `test_equity_recalculate_zero_usd.py`
 - [x] Operaciones USD: precio en USD, cotización mensual auto-detectada desde tabla quotes (con override manual), amount_brl = qty × price_usd × rate, avg_price en USD, display dual USD/BRL en formulario y card resumen
 
 ---
