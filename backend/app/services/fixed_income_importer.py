@@ -380,10 +380,14 @@ def parse_excel(file_bytes: bytes, config: ImportConfig) -> Tuple[List[ParsedIns
             ))
 
         # Set custodian_override for duplicate codes
+        warned_codes: set = set()
         for item in rows_rf:
             custodians_for_code = code_custodians.get(item.codigo, [])
             if len(custodians_for_code) > 1:
                 item.custodian_override = item.custodian
+                if item.codigo in warned_codes:
+                    continue
+                warned_codes.add(item.codigo)
                 warnings.append(
                     f"{item.codigo}: aparece en {len(custodians_for_code)} custodios "
                     f"({', '.join(set(custodians_for_code))}) — se importarán como posiciones separadas"
@@ -472,7 +476,14 @@ def _find_instrument(parsed: ParsedInstrument, db: Session) -> Optional[Instrume
     """Look up instrument by ticker, then by code mapping, then by name."""
     # 1. By ticker
     if parsed.codigo:
-        inst = db.query(Instrument).filter(Instrument.ticker == parsed.codigo).first()
+        matches = db.query(Instrument).filter(Instrument.ticker == parsed.codigo).order_by(Instrument.id).all()
+        if len(matches) > 1:
+            # Mismo ticker en varios instrumentos (uno por custodio): elegir el del custodio de la fila
+            same_custodian = [m for m in matches if m.custodian == parsed.custodian]
+            active = [m for m in same_custodian if m.status != "cerrado"]
+            inst = (active or same_custodian or matches)[0]
+        else:
+            inst = matches[0] if matches else None
         if inst:
             return inst
         # Check custom mapping table
@@ -486,6 +497,24 @@ def _find_instrument(parsed: ParsedInstrument, db: Session) -> Optional[Instrume
         Instrument.name == parsed.produto,
         Instrument.type == "renta_fija",
     ).first()
+
+
+def _effective_override(inst: Instrument, p: ParsedInstrument, db: Session) -> Optional[str]:
+    """custodian_override con el que se guarda la posición de `p` en `inst`.
+
+    Si el ticker tiene un instrumento propio por custodio (p. ej. 'CRA BRF' Santander y 'CRA BRF XP'), la fila del
+    custodio es la posición principal de ese instrumento (override NULL). El override solo se usa cuando un mismo
+    instrumento concentra varios custodios.
+    """
+    if p.custodian_override is None or not p.codigo or inst.custodian != p.custodian:
+        return p.custodian_override
+    other = db.query(Instrument.id).filter(
+        Instrument.ticker == p.codigo,
+        Instrument.id != inst.id,
+        Instrument.custodian != inst.custodian,
+        Instrument.status != "cerrado",
+    ).first()
+    return None if other else p.custodian_override
 
 
 def _get_previous_position(instrument_id: int, custodian_override: Optional[str],
@@ -565,15 +594,16 @@ def compute_diff(
             ))
         else:
             seen_instrument_ids.add(inst.id)
-            prev_pos = _get_previous_position(inst.id, p.custodian_override, period_date, db)
+            override = _effective_override(inst, p, db)
+            prev_pos = _get_previous_position(inst.id, override, period_date, db)
             # Also check if there's already a position for this exact period
             period_pos_q = db.query(MonthlyPosition).filter(
                 MonthlyPosition.instrument_id == inst.id,
                 MonthlyPosition.date == period_date,
             )
-            if p.custodian_override is not None:
+            if override is not None:
                 period_pos_q = period_pos_q.filter(
-                    MonthlyPosition.custodian_override == p.custodian_override
+                    MonthlyPosition.custodian_override == override
                 )
             else:
                 period_pos_q = period_pos_q.filter(
@@ -845,12 +875,14 @@ def _upsert_position(
     db: Session,
 ) -> str:
     """Create or update MonthlyPosition for the given instrument and period."""
+    inst = db.query(Instrument).filter(Instrument.id == instrument_id).first()
+    override = _effective_override(inst, p, db) if inst else p.custodian_override
     q = db.query(MonthlyPosition).filter(
         MonthlyPosition.instrument_id == instrument_id,
         MonthlyPosition.date == period_date,
     )
-    if p.custodian_override is not None:
-        q = q.filter(MonthlyPosition.custodian_override == p.custodian_override)
+    if override is not None:
+        q = q.filter(MonthlyPosition.custodian_override == override)
     else:
         q = q.filter(MonthlyPosition.custodian_override.is_(None))
 
@@ -858,11 +890,11 @@ def _upsert_position(
     is_new = pos is None
 
     if is_new:
-        prev = _get_previous_position(instrument_id, p.custodian_override, period_date, db)
+        prev = _get_previous_position(instrument_id, override, period_date, db)
         pos = MonthlyPosition(
             instrument_id=instrument_id,
             date=period_date,
-            custodian_override=p.custodian_override,
+            custodian_override=override,
             previous_balance=prev.balance_brl if prev else None,
         )
         db.add(pos)

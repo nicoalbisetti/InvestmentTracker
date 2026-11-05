@@ -1,7 +1,7 @@
 # CONTEXT.md — InvestmentTracker
 
 > Documento de contexto para nuevas sesiones de Claude Code / Claude.ai.
-> Refleja el estado REAL del código al 4 Nov 2026 (actualizado: recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
+> Refleja el estado REAL del código al 4 Nov 2026 (actualizado: importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
 
 ---
 
@@ -867,6 +867,12 @@ para esa celda (importados + manuales) y crea uno nuevo con `source="MANUAL"`. E
 Mismo instrumento en 2 custodios → 2 `MonthlyPosition` con `custodian_override` diferente.
 Queries de balance deben sumar ambas filas. El campo `custodian_override` es `NULL` para instrumentos
 sin duplicado cross-custodio.
+
+**Ticker repetido en instrumentos distintos (uno por custodio):** el importador (`_find_instrument`) elige el instrumento
+cuyo `custodian` coincide con el de la fila del Excel (prefiere no cerrados). Si el ticker tiene instrumentos propios en
+otros custodios (`_effective_override`), la fila actualiza la posición principal de ese instrumento
+(`custodian_override` NULL) en vez de crear una auxiliar duplicada. El override solo se usa cuando un mismo instrumento
+concentra varios custodios. El aviso "aparece en N custodios" sale una vez por código. Test: `tests/test_fixed_income_same_ticker.py`.
 
 ### Sort "default" en posiciones
 `GET /api/positions?sort=default` → ORDER BY: location CASE (brasil=0, exterior=1), type CASE (TYPE_ORDER), name.
