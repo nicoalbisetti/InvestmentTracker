@@ -1,7 +1,7 @@
 # CONTEXT.md — InvestmentTracker
 
 > Documento de contexto para nuevas sesiones de Claude Code / Claude.ai.
-> Refleja el estado REAL del código al 4 Nov 2026 (actualizado: importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
+> Refleja el estado REAL del código al 6 Nov 2026 (actualizado: alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
 
 ---
 
@@ -563,6 +563,7 @@ distribución por tipo/custodio/localización (tres donuts con porcentaje en too
 Tabla de posiciones filtrable/paginable/sortable. Sort default: brasil→exterior→tipo→nombre.
 Botones para importar Fixed Income, actualizar precios B3, actualizar USD/BRL, copiar mes ant.
 Edición inline: celdas de Saldo BRL, Saldo USD y Cantidad son clickeables para todos los tipos. La celda "Precio actual" (P. Unit.) es clickeable y editable solo para instrumentos tipo accion/fii — muestra subrayado punteado al hover; instrumentos sin precio muestran "Sin precio" en gris itálico. La celda "Precio medio" también es clickeable/editable para accion/fii (PATCH `/avg-price`).
+Alta desde la fila: el botón **+** de la columna de acciones abre un modal sin salir de la página. Acciones y FII → `EquityTradeForm` (compra/venta, `lockInstrument`, `POST /api/equity-trades/`, avisa los meses recalculados); resto de tipos → `TransactionFormModal` (aplicación/rescate/provento/otro, instrumento fijo, cotización del mes y monto por moneda). Al guardar se recarga la tabla y se muestra un aviso.
 **API:** `/api/positions`, `/api/positions/export`, `/api/positions/copy-previous-month`, etc.
 
 ### History (`/history`)
@@ -598,6 +599,7 @@ Tres tabs:
 CRUD de transacciones manuales (aplicacion, rescate, provento, outro).
 Barra de filtros: custodio (XP/SANTANDER/INTER/XP_INTERNATIONAL), mes/año (input type=month), tipo, instrumento (combobox con búsqueda). Botón "Limpiar filtros" visible solo cuando hay filtro activo. Conteo "X transacciones" debajo de los filtros.
 Edición: botón Editar abre modal pre-cargado. Instrumento se muestra como texto estático (no editable) en modo edición.
+**Formulario compartido:** `frontend/src/components/TransactionFormModal.tsx` (modal de alta/edición con cotización del mes y monto por moneda). Lo usan Transactions (alta/edición, combobox de instrumento) y Positions (alta con `fixedInstrument`, instrumento no editable).
 **Componente reutilizable:** `frontend/src/components/ui/InstrumentCombobox.tsx` — combobox con búsqueda en tiempo real por nombre y custodian, ícono X para limpiar, dropdown scrollable 200px.
 **API:** `/api/transactions`
 
@@ -786,6 +788,7 @@ El cliente Axios inyecta `X-Env: demo` si `localStorage.app_env === "demo"`.
 - [x] Sincronización automática de pre-cálculos del PortfolioSnapshot al editar históricos (snapshot_sync)
 - [x] Ticker de renta variable en dashboard (yfinance, cache 5 min, animación marquee, hover pause)
 - [x] Rescate total de instrumento (ícono en tabla de posiciones para renta fija)
+- [x] Alta de operación (acción/FII) o transacción (resto) desde la tabla de Posiciones: botón + por fila que abre el modal correspondiente con el instrumento fijo; formulario de transacciones extraído a `TransactionFormModal`
 - [x] Creación manual de instrumento con saldo inicial opcional (modal en Settings → Catálogo)
 - [x] Grilla pagado: celdas previstas en ámbar (*), totales de columna/fila incluyen previstos no pagados, edición pre-popula valor previsto
 - [x] Análisis de Patrimonio (/annual): vista anual + mensual con lógica híbrida Transaction/AnnualSummary, gráficos Recharts (barras agrupadas + líneas), indicador de fuente de dato (⚡/📋), tooltip mensual con aportes netos acumulados (net_flow_acum calculado con reduce)
