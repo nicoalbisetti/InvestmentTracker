@@ -583,7 +583,7 @@ Nota: también existe endpoint legacy para historial de un instrumento (`/api/hi
 ### Annual (`/annual`) — Análisis de Patrimonio
 Dos vistas con toggle Anual/Mensual.
 **Vista Anual:** 4 cards de métricas (total aportado, ganado por mercado, CAGR, mejor año); gráfico de barras agrupadas (Recharts ComposedChart) con aportes netos + valorización por año y línea de patrimonio fin en eje Y derecho; tabla con columnas: Año | Inicio | Aportes netos | Valorización | Fin | Crecim. | % Valor. | Fuente (⚡ calculated / 📋 legacy). Lógica híbrida por año: usa Transaction si hay datos, AnnualSummary como fallback legacy.
-**Vista Mensual:** selector de año (DESC); 3 cards (patrimonio fin, aportes netos %, valorización %); gráfico de líneas (patrimonio total + valorización acumulada), Dot personalizado en meses con movimientos (verde=aporte, rojo=rescate); tooltip muestra aportes netos acumulados del año (azul/rojo/gris según valor, calculado con reduce en frontend). Sin lista de movimientos.
+**Vista Mensual:** selector de año (DESC); 3 cards (patrimonio fin, aportes netos %, valorización %); gráfico de líneas (patrimonio total + valorización acumulada), Dot personalizado en meses con movimientos (verde=aporte, rojo=rescate); tooltip muestra aportes netos acumulados del año (azul/rojo/gris según valor, calculado con reduce en frontend) y los movimientos del mes sumarizados por instrumento (neto firmado, mayores primero). Sin lista de movimientos.
 **API:** `/api/annual`, `/api/annual/monthly?year=`
 
 ### Proventos (`/proventos`)
@@ -644,7 +644,7 @@ Proyección determinística del portfolio a futuro. Layout dos columnas (md+): p
 **API:** `GET /api/simulation`
 
 ### Gastos (`/gastos`)
-Módulo de gastos con pestañas por `?tab=`: **Resumen** (KPIs, barras apiladas categoría × mes, tabla, filtros entidad/país/moneda, cobertura de extractos), **Movimientos** (filtros, edición inline, edición masiva, crear regla; si ya hay una regla parecida sugiere ampliarla y advierte conflictos), **Revisar** (cola por motivo, pares, vínculos con Inversiones y auditoría), **Importar** (wizard con checks de validación) y **Configuración** (cuentas; reglas con botón "Limpiar reglas similares" que propone unificar reglas redundantes). Ítem "Gastos" en el Sidebar. **API:** `/api/expenses/*`. Detalle en `CONTEXT-expenses.md` §11.
+Módulo de gastos con pestañas por `?tab=`: **Resumen** (KPIs, barras apiladas país × mes y categoría × mes, tabla, filtros entidad/país/moneda, cobertura de extractos), **Movimientos** (filtros, edición inline, edición masiva, crear regla; si ya hay una regla parecida sugiere ampliarla y advierte conflictos), **Revisar** (cola por motivo, pares, vínculos con Inversiones y auditoría), **Importar** (wizard con checks de validación + solapas Pendientes —extractos mensuales que faltan por cuenta desde su fecha de alta— e Historial) y **Configuración** (cuentas; reglas con botón "Limpiar reglas similares" que propone unificar reglas redundantes; cada regla del grupo tiene un checkbox, todas marcadas por defecto, para excluir las que no correspondan; se necesitan ≥2). Ítem "Gastos" en el Sidebar. **API:** `/api/expenses/*`. Detalle en `CONTEXT-expenses.md` §11.
 
 ---
 
@@ -791,7 +791,7 @@ El cliente Axios inyecta `X-Env: demo` si `localStorage.app_env === "demo"`.
 - [x] Alta de operación (acción/FII) o transacción (resto) desde la tabla de Posiciones: botón + por fila que abre el modal correspondiente con el instrumento fijo; formulario de transacciones extraído a `TransactionFormModal`
 - [x] Creación manual de instrumento con saldo inicial opcional (modal en Settings → Catálogo)
 - [x] Grilla pagado: celdas previstas en ámbar (*), totales de columna/fila incluyen previstos no pagados, edición pre-popula valor previsto
-- [x] Análisis de Patrimonio (/annual): vista anual + mensual con lógica híbrida Transaction/AnnualSummary, gráficos Recharts (barras agrupadas + líneas), indicador de fuente de dato (⚡/📋), tooltip mensual con aportes netos acumulados (net_flow_acum calculado con reduce)
+- [x] Análisis de Patrimonio (/annual): vista anual + mensual con lógica híbrida Transaction/AnnualSummary, gráficos Recharts (barras agrupadas + líneas), indicador de fuente de dato (⚡/📋), tooltip mensual con aportes netos acumulados (net_flow_acum calculado con reduce) y movimientos del mes sumarizados por instrumento (neto firmado)
 - [x] Mejoras CRUD Transacciones: filtros por custodio/mes-año/tipo/instrumento, edición de transacciones (modal pre-cargado, instrumento estático), combobox de instrumento reutilizable (InstrumentCombobox), label sidebar /annual → "Análisis de Patrimonio"
 - [x] Monto por moneda en transacciones: formulario solicita monto en moneda nativa del instrumento (BRL/USD), calcula segundo monto con cotización del mes (GET /api/quotes/lookup), input manual si no hay cotización, checkbox para override, modo edición arranca con override=true
 - [x] Distribución con porcentajes y gráfico por localización: DonutChart muestra % en tooltip y leyenda; backend agrega by_location; Dashboard agrega tercer donut "Por Localización" (esmeralda=brasil, índigo=exterior)
