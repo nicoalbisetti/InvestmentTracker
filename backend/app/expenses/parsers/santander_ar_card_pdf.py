@@ -1,4 +1,5 @@
-"""Resumen de tarjeta Santander Argentina (VISA y AMEX, mismo layout, PDF).
+"""Resumen de tarjeta Santander Argentina (PDF). Layout clásico (VISA y AMEX, hasta jul-2026) y layout nuevo
+("Resumen Visa", desde ago-2026, ver `santander_ar_card_v2`): mismo parser/clave, `parse` elige según el contenido.
 
 Una línea de texto = un movimiento. Cada dato se toma por su columna (x): año/mes/día, comprobante,
 referencia, cuota, importe en pesos e importe en dólares. Año y mes se arrastran entre líneas y páginas.
@@ -20,6 +21,7 @@ from app.expenses.parsers.base import Check, ParsedRow, ParsedStatement, ParseEr
 from app.expenses.parsers.mercadopago_pdf import _lines
 from app.expenses.parsers.numbers import parse_money
 from app.expenses.parsers.santander_ar_account_pdf import mask
+from app.expenses.parsers.santander_ar_card_v2 import is_new_layout, parse_text
 
 MONEY_TOKEN = re.compile(r"^-?\d[\d.]*,\d{2}-?$")
 CUOTA = re.compile(r"^C\.(\d{2})/(\d{2})$")
@@ -104,6 +106,8 @@ class SantanderArCardPdf:
         if not is_pdf(head_bytes):
             return False
         t = first_page_text(head_bytes)
+        if is_new_layout(t):
+            return True
         # en AMEX el título sale con letras separadas ('R E S U M E N ...'): se compara sin espacios
         compact = re.sub(r"\s+", "", t).upper()
         return bool(HEADER.search(t)) and "RESUMENDECUENTA" in compact and "SANTANDER" in compact
@@ -112,6 +116,8 @@ class SantanderArCardPdf:
         data = read_bytes(path)
         pages_lines, full_text, brand = [], "", None
         with pdfplumber.open(io.BytesIO(data)) as pdf:
+            if is_new_layout(pdf.pages[0].extract_text() or ""):
+                return parse_text([pg.extract_text() or "" for pg in pdf.pages])
             for i, page in enumerate(pdf.pages):
                 text = page.extract_text() or ""
                 full_text += text + "\n"
