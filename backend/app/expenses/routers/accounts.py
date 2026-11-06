@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,6 +17,7 @@ def _out(a: ExpAccount, with_identifiers: bool = False) -> dict:
         "kind": a.kind, "currency": a.currency, "parser_key": a.parser_key,
         "paid_from_account_id": a.paid_from_account_id, "default_entity_id": a.default_entity_id,
         "has_statements": a.has_statements, "itemizes_investments": a.itemizes_investments, "active": a.active,
+        "opened_on": a.opened_on.isoformat() if a.opened_on else None,
     }
     if with_identifiers:  # sensible: sólo en el detalle de configuración
         d["owner_identifiers"] = a.owner_identifiers or []
@@ -34,6 +36,7 @@ class AccountIn(BaseModel):
     default_entity_id: Optional[int] = None
     has_statements: bool = True
     itemizes_investments: bool = False
+    opened_on: Optional[date] = None
 
 
 class AccountPatch(BaseModel):
@@ -45,6 +48,7 @@ class AccountPatch(BaseModel):
     has_statements: Optional[bool] = None
     itemizes_investments: Optional[bool] = None
     active: Optional[bool] = None
+    opened_on: Optional[date] = None
 
 
 @router.get("")

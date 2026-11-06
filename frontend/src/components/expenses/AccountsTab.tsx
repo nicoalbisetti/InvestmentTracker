@@ -4,7 +4,7 @@ import { ACCOUNT_KIND_LABELS, PARSER_LABELS } from '../../utils/expenses';
 
 const EMPTY = {
   name: '', institution: '', country: 'BR', kind: 'bank', currency: 'BRL', parser_key: '',
-  paid_from_account_id: '', has_statements: true, itemizes_investments: false, owner_identifiers: '',
+  paid_from_account_id: '', has_statements: true, itemizes_investments: false, opened_on: '', owner_identifiers: '',
 };
 
 export default function AccountsTab() {
@@ -21,7 +21,7 @@ export default function AccountsTab() {
     name: form.name, institution: form.institution, country: form.country as 'AR' | 'BR', kind: form.kind as ExpAccount['kind'],
     currency: form.currency, parser_key: form.parser_key || null,
     paid_from_account_id: form.paid_from_account_id ? Number(form.paid_from_account_id) : null,
-    has_statements: form.has_statements, itemizes_investments: form.itemizes_investments,
+    has_statements: form.has_statements, itemizes_investments: form.itemizes_investments, opened_on: form.opened_on || null,
     owner_identifiers: form.owner_identifiers.split('\n').map(s => s.trim()).filter(Boolean),
   });
 
@@ -40,7 +40,7 @@ export default function AccountsTab() {
     setForm({
       name: full.name, institution: full.institution, country: full.country, kind: full.kind, currency: full.currency,
       parser_key: full.parser_key ?? '', paid_from_account_id: full.paid_from_account_id ? String(full.paid_from_account_id) : '',
-      has_statements: full.has_statements, itemizes_investments: full.itemizes_investments, owner_identifiers: (full.owner_identifiers ?? []).join('\n'),
+      has_statements: full.has_statements, itemizes_investments: full.itemizes_investments, opened_on: full.opened_on ?? '', owner_identifiers: (full.owner_identifiers ?? []).join('\n'),
     });
   };
 
@@ -70,6 +70,7 @@ export default function AccountsTab() {
               {accounts.filter(a => a.kind !== 'credit_card' && a.id !== editing).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </L>
+          <L label="Fecha de alta (extractos desde)"><input type="date" className="input text-sm" value={form.opened_on} onChange={e => set('opened_on', e.target.value)} /></L>
           <label className="flex items-center gap-2 text-sm pt-5"><input type="checkbox" checked={form.has_statements} onChange={e => set('has_statements', e.target.checked)} />Tiene extractos</label>
           <label className="flex items-center gap-2 text-sm pt-5 col-span-2" title="La auditoría de inversiones sólo cruza las custodias cuyo extracto muestra cada aporte/rescate">
             <input type="checkbox" checked={form.itemizes_investments} onChange={e => set('itemizes_investments', e.target.checked)} />El extracto detalla aportes/rescates por inversión</label>

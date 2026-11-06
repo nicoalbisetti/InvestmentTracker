@@ -94,7 +94,7 @@ def summary(db: Session, month_from: Optional[str] = None, month_to: Optional[st
     def build(cur: Optional[str]) -> dict:
         months: dict[str, dict] = defaultdict(lambda: {
             "expenses": 0.0, "income": 0.0, "income_pending": 0.0, "proventos": 0.0, "by_category": defaultdict(float),
-            "by_entity": defaultdict(float), "no_detail": 0.0})
+            "by_entity": defaultdict(float), "by_country": defaultdict(float), "no_detail": 0.0})
         missing_fx = 0
         for t, acc, code in rows:
             if cur and currency == "native" and t.currency != cur:
@@ -112,6 +112,7 @@ def summary(db: Session, month_from: Optional[str] = None, month_to: Optional[st
                 cat = NO_DETAIL if is_no_detail(t, acc.kind) else cats.get(t.category_id or unclassified, "Sin clasificar")
                 m["by_category"][cat] += -v
                 m["by_entity"][code] += -v
+                m["by_country"][acc.country] += -v
                 if is_no_detail(t, acc.kind):
                     m["no_detail"] += -v
             elif b == "income":
@@ -129,6 +130,7 @@ def summary(db: Session, month_from: Optional[str] = None, month_to: Optional[st
                 "no_detail": round(m["no_detail"], 2),
                 "by_category": {k: round(v, 2) for k, v in sorted(m["by_category"].items())},
                 "by_entity": {k: round(v, 2) for k, v in sorted(m["by_entity"].items())},
+                "by_country": {k: round(v, 2) for k, v in sorted(m["by_country"].items())},
             })
         return {"months": out, "rows_without_fx": missing_fx}
 

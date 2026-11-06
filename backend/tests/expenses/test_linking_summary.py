@@ -165,6 +165,23 @@ def test_summary_buckets_and_consistency(db, cards):
     assert feb["expenses"] == 70.0  # sólo el consumo de la fatura; el pago cubierto no suma
 
 
+def test_drilldown_matches_summary_cells(db, cards):
+    from app.expenses.routers.transactions import _summary_drilldown
+    pay, card = cards
+    cat = db.query(ExpCategory).filter_by(name="Supermercado").one().id
+    tx(db, pay, D(2026, 1, 5), -100, "expense", cat=cat)
+    tx(db, pay, D(2026, 1, 6), 30, "refund", cat=cat)
+    tx(db, pay, D(2026, 1, 7), 1000, "income")
+    tx(db, pay, D(2026, 1, 12), -40, "card_payment")  # sin detalle
+    tx(db, pay, D(2026, 2, 3), -9, "expense", cat=cat)
+    linking.rebuild(db)
+    jan = S.summary(db, "2026-01", "2026-01")["months"][0]
+    for category, expected in [("Supermercado", 70.0), ("Tarjeta sin detalle", 40.0), (None, 110.0)]:
+        r = _summary_drilldown(db, D(2026, 1, 1), D(2026, 1, 31), None, None, category, "BRL", None, 1, 50)
+        assert round(-sum(i["amount_brl"] for i in r["items"]), 2) == expected == (jan["by_category"].get(category) if category else jan["expenses"])
+    assert _summary_drilldown(db, D(2026, 1, 1), D(2026, 1, 31), None, None, "Supermercado", "BRL", None, 1, 50)["total"] == 2
+
+
 def test_every_transaction_falls_in_exactly_one_bucket(db, cards):
     from app.expenses.models.transaction import KINDS
     pay, card = cards

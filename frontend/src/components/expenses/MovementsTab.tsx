@@ -16,7 +16,14 @@ export default function MovementsTab() {
   const [categories, setCategories] = useState<ExpCategory[]>([]);
   const [entities, setEntities] = useState<ExpEntity[]>([]);
   const [params] = useSearchParams();
-  const [filters, setFilters] = useState({ ...EMPTY, needs_review: params.get('pending') === '1' });
+  const [filters, setFilters] = useState({
+    ...EMPTY, needs_review: params.get('pending') === '1',
+    from: params.get('from') ?? '', to: params.get('to') ?? '', country: params.get('country') ?? '', entity: params.get('entity') ?? '',
+  });
+  // Viene del Resumen: acota a los gastos que componen una celda (mismos baldes y categoría que el resumen).
+  const [drill, setDrill] = useState(params.get('expense') === '1' ? {
+    category: params.get('expense_category') ?? '', currency: params.get('currency') ?? '', txCurrency: params.get('tx_currency') ?? '',
+  } : null);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ total: number; items: ExpTx[] }>({ total: 0, items: [] });
   const [loading, setLoading] = useState(true);
@@ -43,8 +50,14 @@ export default function MovementsTab() {
     if (filters.to) p.to = filters.to;
     if (filters.needs_review) p.needs_review = true;
     if (filters.q) p.q = filters.q;
+    if (drill) {
+      p.expense_only = true;
+      if (drill.category) p.expense_category = drill.category;
+      if (drill.currency) p.currency = drill.currency;
+      if (drill.txCurrency) p.tx_currency = drill.txCurrency;
+    }
     getTransactions(p).then(setData).finally(() => setLoading(false));
-  }, [filters, page]);
+  }, [filters, page, drill]);
   useEffect(load, [load]);
 
   const setFilter = (k: string, v: string | boolean) => { setFilters(f => ({ ...f, [k]: v })); setPage(1); setSelected(new Set()); };
@@ -108,12 +121,20 @@ export default function MovementsTab() {
           <div className="flex flex-col gap-1 min-w-[160px]"><label className="text-xs font-medium text-gray-500">Texto</label>
             <input className="input text-sm py-1.5" value={filters.q} onChange={e => setFilter('q', e.target.value)} placeholder="Buscar…" /></div>
           <label className="flex items-center gap-1.5 text-sm pb-1.5"><input type="checkbox" checked={filters.needs_review} onChange={e => setFilter('needs_review', e.target.checked)} />Sólo pendientes</label>
-          <button className="btn-secondary text-sm py-1.5" onClick={() => { setFilters(EMPTY); setPage(1); }}>Limpiar</button>
+          <button className="btn-secondary text-sm py-1.5" onClick={() => { setFilters(EMPTY); setDrill(null); setPage(1); }}>Limpiar</button>
         </div>
         <div className="flex items-center justify-between text-xs text-gray-400">
           <span>{data.total} movimientos</span>
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={makeRule} onChange={e => setMakeRule(e.target.checked)} />Al corregir, crear regla para ese comercio</label>
         </div>
+        {drill && (
+          <p className="text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 px-2.5 py-1">
+              Gastos del Resumen{drill.category ? `: ${drill.category}` : ''}
+              <button aria-label="Quitar filtro del Resumen" onClick={() => { setDrill(null); setPage(1); }}>✕</button>
+            </span>
+          </p>
+        )}
         {msg && <p className="text-xs text-emerald-600">{msg}</p>}
       </div>
 

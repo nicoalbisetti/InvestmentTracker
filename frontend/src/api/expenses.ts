@@ -6,7 +6,7 @@ type Body = Record<string, unknown>;
 export interface ExpAccount {
   id: number; name: string; institution: string; country: 'AR' | 'BR'; kind: 'bank' | 'wallet' | 'credit_card';
   currency: string; parser_key: string | null; paid_from_account_id: number | null;
-  default_entity_id: number | null; has_statements: boolean; itemizes_investments: boolean; active: boolean; owner_identifiers?: string[];
+  default_entity_id: number | null; has_statements: boolean; itemizes_investments: boolean; active: boolean; opened_on: string | null; owner_identifiers?: string[];
 }
 export interface ExpCategory { id: number; name: string; is_system: boolean; active: boolean }
 export interface ExpEntity { id: number; code: string; name: string; active: boolean }
@@ -21,7 +21,7 @@ export interface ExpTx {
 }
 export interface SummaryMonth {
   month: string; expenses: number; income: number; income_pending: number; proventos: number; savings: number; no_detail: number;
-  by_category: Record<string, number>; by_entity: Record<string, number>;
+  by_category: Record<string, number>; by_entity: Record<string, number>; by_country: Record<string, number>;
 }
 export interface SummaryBlock { months: SummaryMonth[]; rows_without_fx: number }
 export interface Summary extends Partial<SummaryBlock> {
@@ -71,6 +71,12 @@ export const conflictSummary = (c: RuleConflicts): string => {
   if (c.lost.count) parts.push(`${c.lost.count} movimiento(s) dejarían de matchear`);
   return parts.length ? `⚠ Conflictos:\n- ${parts.join('\n- ')}` : '';
 };
+export interface PendingAccount {
+  account_id: number; name: string; kind: ExpAccount['kind']; opened_on: string | null; missing: string[];
+  current_month: string; current_month_imported: boolean; last_period_end: string | null;
+}
+export interface PendingImports { accounts: PendingAccount[]; pending_accounts: number; pending_statements: number }
+export const getPendingImports = (): Promise<PendingImports> => client.get(`${B}/imports/pending`).then(r => r.data);
 export const getImports = (): Promise<Batch[]> => client.get(`${B}/imports`).then(r => r.data);
 export const uploadImport = (file: File, accountId?: number, dueDate?: string): Promise<Batch> => {
   const f = new FormData();

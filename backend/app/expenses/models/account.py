@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, ForeignKey, Integer, String
 
 from app.expenses.db import ExpBase
 
@@ -24,4 +24,6 @@ class ExpAccount(ExpBase):
     # El extracto detalla aportes/rescates por inversión (la auditoría sólo cruza esas custodias)
     itemizes_investments = Column(Boolean, nullable=False, default=False)
     active = Column(Boolean, nullable=False, default=True)
+    # Desde cuándo se esperan extractos (mes de alta); NULL = desde el primer extracto importado
+    opened_on = Column(Date, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
