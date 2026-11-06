@@ -81,7 +81,8 @@ def parse_lines(pages_lines, due: date):
             ars = _money_tokens(ws, X_AMT_ARS, X_AMT_USD)
             usd = _money_tokens(ws, X_AMT_USD, 1e9)
             cash = _money_tokens(body, X_REF, X_AMT_ARS)  # importe en la zona de referencia (pago con TC)
-            ref = [w["text"] for w in body if X_REF <= w["x0"] < X_AMT_ARS and not MONEY_TOKEN.match(w["text"])
+            # Las descripciones arrancan en x≈129,6 (sin marca de columna) o 136,8: el borde va en X_REF - 2 como `body`
+            ref = [w["text"] for w in body if X_REF - 2 <= w["x0"] < X_AMT_ARS and not MONEY_TOKEN.match(w["text"])
                    and not TC_TOKEN.match(w["text"]) and w["text"] != "$" and not CUOTA.match(w["text"])]
             ref = [t for t in ref if t != "*"]
             desc = " ".join(ref).strip()
