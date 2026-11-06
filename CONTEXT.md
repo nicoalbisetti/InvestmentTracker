@@ -411,7 +411,7 @@ InvestmentTracker/
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/kpis` | total_brl, ytd_pct, monthly_change, proventos_ytd, proventos_projection |
-| GET | `/evolution?range=1y\|3y\|5y\|all&currency=BRL\|USD` | Serie histórica del portfolio; cada punto trae `usd_rate` (cotización USD/BRL del mes: la de `portfolio_snapshots.usd_rate`, que es la aplicada a los saldos en USD; si falta, la de `quotes`; o null). Ojo: "Actualizar USD/BRL" actualiza snapshot y posiciones pero NO la tabla `quotes`, que desde abr-2026 quedó con 5,16 fijo |
+| GET | `/evolution?range=1y\|3y\|5y\|all&currency=BRL\|USD` | Serie histórica del portfolio; cada punto trae `usd_rate` (cotización USD/BRL del mes: la de `portfolio_snapshots.usd_rate`, que es la aplicada a los saldos en USD; si falta, la de `quotes`; o null). |
 | GET | `/distribution` | Distribución por tipo, custodio y localización. Response: `{ by_type, by_custodian, by_location }`. `by_location` agrupa por `Instrument.location` (null → "brasil"). |
 | GET | `/evolution-by-type?range=...` | Evolución apilada por tipo |
 | GET | `/benchmarks?range=...` | CDI/IPCA desde BCB (cacheado en market_rates) |
@@ -429,7 +429,7 @@ InvestmentTracker/
 | GET | `/last-fixed-income-date` | Último mes importado (renta_fija) |
 | GET | `/count-without-price` | Count de renta_fija activos sin balance |
 | POST | `/update-equities-prices?month=YYYY-MM` | Actualiza precios B3 via yfinance |
-| POST | `/update-usd-rate?month=YYYY-MM` | Actualiza cotización USD/BRL. Clasifica posiciones por `Instrument.currency` (no `location`). Persiste `usd_rate` en cada `MonthlyPosition`. Recalcula snapshot via `sync_snapshot_for_date`. Response incluye `usd_recalculated`, `brl_recalculated`, `skipped_no_balance`. |
+| POST | `/update-usd-rate?month=YYYY-MM` | Actualiza cotización USD/BRL. Clasifica posiciones por `Instrument.currency` (no `location`). Persiste `usd_rate` en cada `MonthlyPosition` y en el snapshot, y hace upsert de la cotización del mes en `quotes` (de ahí la leen transacciones, operaciones y proventos). Recalcula snapshot via `sync_snapshot_for_date`. Response incluye `usd_recalculated`, `brl_recalculated`, `skipped_no_balance`. |
 | POST | `/copy-previous-month` | Copia balances/quantities de los instrumentos activos al mes actual |
 | POST | `/recalculate-stats` | Recalcula current_balance_brl, portfolio_pct, return_1m/3m/6m/12m (vía compute_period_return), return_source, rankings |
 | POST | `/ensure-month` | Crea MonthlyPosition vacía para instrument_id+month si no existe; retorna mp_id |

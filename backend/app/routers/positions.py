@@ -11,6 +11,7 @@ from app.database import get_db
 from app.models.instrument import Instrument
 from app.models.monthly_position import MonthlyPosition
 from app.models.portfolio_snapshot import PortfolioSnapshot
+from app.models.quote import Quote
 from app.services.snapshot_sync import sync_snapshot_for_date, sync_all_snapshots, resync_portfolio_totals
 from app.services.return_calculator import compute_period_return, PRICE_TYPES
 
@@ -698,6 +699,12 @@ def update_usd_rate(
     if snap:
         old_rate = snap.usd_rate
         snap.usd_rate = usd_rate
+    # La cotización del mes también va a quotes: de ahí la leen transacciones, operaciones y proventos
+    quote = db.query(Quote).filter(Quote.date == target_date).first()
+    if quote:
+        quote.usd_brl = usd_rate
+    else:
+        db.add(Quote(date=target_date, usd_brl=usd_rate))
     db.flush()
     sync_snapshot_for_date(db, target_date)
     db.commit()
