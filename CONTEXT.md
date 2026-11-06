@@ -1,7 +1,7 @@
 # CONTEXT.md — InvestmentTracker
 
 > Documento de contexto para nuevas sesiones de Claude Code / Claude.ai.
-> Refleja el estado REAL del código al 6 Nov 2026 (actualizado: alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
+> Refleja el estado REAL del código al 6 Nov 2026 (actualizado: dashboard — evolución en USD con la cotización del dólar del mes en línea punteada; alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
 
 ---
 
@@ -411,7 +411,7 @@ InvestmentTracker/
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/kpis` | total_brl, ytd_pct, monthly_change, proventos_ytd, proventos_projection |
-| GET | `/evolution?range=1y\|3y\|5y\|all&currency=BRL\|USD` | Serie histórica del portfolio |
+| GET | `/evolution?range=1y\|3y\|5y\|all&currency=BRL\|USD` | Serie histórica del portfolio; cada punto trae `usd_rate` (cotización USD/BRL del mes, de `quotes`, o null) |
 | GET | `/distribution` | Distribución por tipo, custodio y localización. Response: `{ by_type, by_custodian, by_location }`. `by_location` agrupa por `Instrument.location` (null → "brasil"). |
 | GET | `/evolution-by-type?range=...` | Evolución apilada por tipo |
 | GET | `/benchmarks?range=...` | CDI/IPCA desde BCB (cacheado en market_rates) |
@@ -555,7 +555,7 @@ Detalle de todos los endpoints en `CONTEXT-expenses.md` §10. Resumen: `accounts
 
 ### Dashboard (`/`)
 Banda ticker animada (TickerBand) al tope con precio y variación del día de instrumentos accion/fii.
-KPIs (total cartera, variación del mes, YTD, proventos pagados + proyección), gráfico de evolución,
+KPIs (total cartera, variación del mes, YTD, proventos pagados + proyección), gráfico de evolución (en USD suma una segunda línea punteada ámbar con la cotización USD/BRL del mes, en un eje derecho propio),
 distribución por tipo/custodio/localización (tres donuts con porcentaje en tooltip y leyenda), top/bottom 5, vencimientos.
 **API:** `/api/dashboard/kpis`, `/evolution`, `/distribution`, `/top-bottom`, `/benchmarks`, `/maturities`, `/api/ticker/quotes`
 
