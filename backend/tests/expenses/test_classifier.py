@@ -136,3 +136,21 @@ def test_dedup_external_id_is_natural_key_without_ordinal():
 
 def test_dedup_amount_representation_is_irrelevant():
     assert assign_hashes(1, None, [row(amount=D("-10"))]) == assign_hashes(1, None, [row(amount=D("-10.00"))])
+
+
+def test_pending_groups_totals_in_original_currency(db):
+    from datetime import date
+    from app.expenses.models import ExpAccount, ExpTransaction
+    from app.expenses.services.merchants import pending_groups
+
+    acc = ExpAccount(name="Santander AR VISA", institution="Santander", country="AR", kind="credit_card", currency="ARS")
+    db.add(acc); db.commit()
+    for i, (amount, cur, brl) in enumerate([(-1000.0, "ARS", -5.0), (-250.5, "ARS", -1.25), (-3.2, "USD", -16.0)]):
+        db.add(ExpTransaction(account_id=acc.id, date=date(2026, 1, 12), description_raw="SHELLBOX", merchant_normalized="SHELLBOX",
+                              amount=amount, currency=cur, amount_brl=brl, kind="expense", needs_review=True,
+                              classification_source="default", dedup_hash=f"pg{i}"))
+    db.commit()
+    (g,) = pending_groups(db)
+    assert g["count"] == 3
+    assert g["totals"] == {"ARS": 1250.5, "USD": 3.2}
+    assert g["total_brl"] == 22.25

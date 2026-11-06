@@ -92,7 +92,9 @@ export default function MerchantGroups({ onChanged }: { onChanged: () => void })
                       <span className="text-[10px] text-gray-400">{g.countries.join('/')} · {g.first.slice(0, 7)}→{g.last.slice(0, 7)}</span>
                     </td>
                     <td className="px-2 py-1 text-right">{g.count}</td>
-                    <td className="px-2 py-1 font-mono text-right whitespace-nowrap">{fmtMoney(g.total_brl)}</td>
+                    <td className="px-2 py-1 font-mono text-right whitespace-nowrap" title={`≈ ${fmtMoney(g.total_brl)} (equivalente en BRL)`}>
+                      {Object.entries(g.totals).map(([cur, v]) => <div key={cur}>{fmtMoney(v, cur, cur === 'USD' || cur === 'EUR' ? 2 : 0)}</div>)}
+                    </td>
                     <td className="px-2 py-1"><select className="input text-xs py-0.5" value={c.kind} onChange={e => set(g, { kind: e.target.value, selected: true })}>
                       {Object.entries(KIND_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
                     <td className="px-2 py-1"><Combobox options={catOptions} value={c.category_id} placeholder="—" className="min-w-[160px]"

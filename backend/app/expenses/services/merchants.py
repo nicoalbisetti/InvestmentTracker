@@ -12,6 +12,14 @@ from app.expenses.services import linking, rules as rules_svc
 from app.expenses.services.normalize import match_key, strip_accents
 
 
+def _totals_by_currency(txs: list[ExpTransaction]) -> dict[str, float]:
+    """Suma de importes absolutos en la moneda original de cada fila ({"ARS": 1234.5, "USD": 3.2})."""
+    totals: dict[str, float] = defaultdict(float)
+    for t in txs:
+        totals[t.currency] += abs(t.amount)
+    return {cur: round(v, 2) for cur, v in sorted(totals.items())}
+
+
 def pending_groups(db: Session, limit: int = 200, q: Optional[str] = None, sign: Optional[str] = None,
                    country: Optional[str] = None) -> list[dict]:
     """Filas sin clasificar (default, no manuales) agrupadas por comercio normalizado y signo.
@@ -39,6 +47,7 @@ def pending_groups(db: Session, limit: int = 200, q: Optional[str] = None, sign:
         out.append({
             "key": key, "sign": "positive" if positive else "negative", "merchant": display[:80], "count": len(txs),
             "total_brl": round(sum(abs(t.amount_brl or 0) for t in txs), 2),
+            "totals": _totals_by_currency(txs),
             "first": min(t.date for t in txs).isoformat(), "last": max(t.date for t in txs).isoformat(),
             "countries": sorted({countries[t.account_id] for t in txs}),
             "sample": [t.description_raw[:90] for t in txs[:2]],

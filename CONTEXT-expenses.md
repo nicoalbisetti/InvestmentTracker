@@ -151,7 +151,7 @@ PTAX venta (BCB Olinda; sólo días hábiles → día anterior) y MEP venta (arg
 | POST | `/rules/reorder` | `{ids:[todas]}`: orden de evaluación; sólo cambian de prioridad las reglas que se mueven |
 | POST | `/rules/reapply?include_rule_rows=` | Pasa los pendientes (no manuales) por las reglas vigentes; con `include_rule_rows=true` re-evalúa también las ya clasificadas por una regla |
 | GET/POST | `/review/unpaired-groups`, `/review/unpaired-groups/apply` | Transferencias propias sin par agrupadas por descripción; asigna la cuenta de contraparte (regla + filas) y reintenta el pareo |
-| GET | `/review/merchant-groups` | Pendientes agrupados por comercio y signo, de mayor a menor monto. Filtros `q` (texto sin acentos, en comercio o descripción), `sign` (positive\|negative), `country` (AR\|BR): se aplican antes del límite |
+| GET | `/review/merchant-groups` | Pendientes agrupados por comercio y signo, de mayor a menor monto (BRL). Cada grupo trae `totals`: suma por moneda original ({ARS, USD…}), que es lo que muestra la columna Monto de Revisar → Sin clasificar. Filtros `q` (texto sin acentos, en comercio o descripción), `sign` (positive\|negative), `country` (AR\|BR): se aplican antes del límite |
 | POST | `/review/merchant-groups/apply` | `{items:[{key, sign, kind, category_id?, entity_id?}]}`: una regla anclada por comercio, aplicada a sus filas pendientes |
 | GET/POST | `/categories`; GET `/entities` | |
 | PUT/GET/DELETE | `/fx/rates`; POST `/fx/recompute` | Tipos de cambio: carga manual, listado, quitar una carga manual (restaura la fuente) / recálculo por rango |

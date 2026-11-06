@@ -122,6 +122,8 @@ export const getAudit = (from?: string, to?: string): Promise<Audit> =>
 
 export interface MerchantGroup {
   key: string; sign: 'positive' | 'negative'; merchant: string; count: number; total_brl: number;
+  /** Suma de importes absolutos por moneda original ({ ARS: 1234.5, USD: 3.2 }). */
+  totals: Record<string, number>;
   first: string; last: string; countries: string[]; sample: string[];
 }
 export interface GroupRuleInput { key: string; sign: string; kind: string; category_id?: number; entity_id?: number; needs_review?: boolean }
