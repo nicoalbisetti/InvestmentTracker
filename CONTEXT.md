@@ -411,7 +411,7 @@ InvestmentTracker/
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/kpis` | total_brl, ytd_pct, monthly_change, proventos_ytd, proventos_projection |
-| GET | `/evolution?range=1y\|3y\|5y\|all&currency=BRL\|USD` | Serie histórica del portfolio; cada punto trae `usd_rate` (cotización USD/BRL del mes, de `quotes`, o null) |
+| GET | `/evolution?range=1y\|3y\|5y\|all&currency=BRL\|USD` | Serie histórica del portfolio; cada punto trae `usd_rate` (cotización USD/BRL del mes: la de `portfolio_snapshots.usd_rate`, que es la aplicada a los saldos en USD; si falta, la de `quotes`; o null). Ojo: "Actualizar USD/BRL" actualiza snapshot y posiciones pero NO la tabla `quotes`, que desde abr-2026 quedó con 5,16 fijo |
 | GET | `/distribution` | Distribución por tipo, custodio y localización. Response: `{ by_type, by_custodian, by_location }`. `by_location` agrupa por `Instrument.location` (null → "brasil"). |
 | GET | `/evolution-by-type?range=...` | Evolución apilada por tipo |
 | GET | `/benchmarks?range=...` | CDI/IPCA desde BCB (cacheado en market_rates) |

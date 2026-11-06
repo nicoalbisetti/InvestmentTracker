@@ -147,9 +147,11 @@ def get_evolution(
     )
     totals_by_date = {r.date: (r.total or 0) for r in rows}
 
-    # Cotización USD/BRL del mes (misma fecha normalizada al día 1 que el snapshot)
-    rate_rows = db.query(Quote.date, Quote.usd_brl).filter(Quote.date.in_(dates)).all()
-    rate_by_date = {r.date: r.usd_brl for r in rate_rows if r.usd_brl}
+    # Cotización USD/BRL del mes: la del snapshot (es la que se aplicó a los saldos en USD; "Actualizar USD/BRL"
+    # la actualiza y la tabla quotes no). Si el snapshot no la tiene, la de quotes.
+    quote_rows = db.query(Quote.date, Quote.usd_brl).filter(Quote.date.in_(dates)).all()
+    rate_by_date = {r.date: r.usd_brl for r in quote_rows if r.usd_brl}
+    rate_by_date.update({s.date: s.usd_rate for s in snapshots if s.usd_rate})
 
     result = []
     for snap in snapshots:
