@@ -118,7 +118,7 @@ def _build_query(
         query = query.filter(latest.c.balance.isnot(None), latest.c.balance > 0)
 
     if custodian:
-        query = query.filter(Instrument.custodian.ilike(f"%{custodian}%"))
+        query = query.filter(func.lower(Instrument.custodian) == custodian.lower())
     if type:
         query = query.filter(Instrument.type == type)
     if currency:
@@ -194,7 +194,7 @@ def get_positions(
     elif status:
         totals_q = totals_q.filter(Instrument.status == status)
     if custodian:
-        totals_q = totals_q.filter(Instrument.custodian.ilike(f"%{custodian}%"))
+        totals_q = totals_q.filter(func.lower(Instrument.custodian) == custodian.lower())
     if type:
         totals_q = totals_q.filter(Instrument.type == type)
     if currency:
