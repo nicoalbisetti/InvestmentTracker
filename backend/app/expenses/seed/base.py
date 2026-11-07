@@ -13,7 +13,7 @@ CATEGORIES = [
     "Hogar y mantenimiento", "Servicios", "Condominio / expensas", "Limpieza",
     "Salud y farmacia", "Ropa y calzado", "Suscripciones", "Educación", "Familia",
     "Ocio y entretenimiento", "Regalos", "Servicios profesionales", "Impuestos",
-    "Cargos financieros", "Cargos bancarios", "Efectivo", "Rendimientos", "Otros",
+    "Cargos financieros", "Pago de créditos", "Cargos bancarios", "Efectivo", "Rendimientos", "Alquiler", "Sueldo", "Otros",
 ]
 SYSTEM_CATEGORIES = ["Tarjeta sin detalle", "Sin clasificar"]
 

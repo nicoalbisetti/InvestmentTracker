@@ -1,7 +1,7 @@
 # CONTEXT.md — InvestmentTracker
 
 > Documento de contexto para nuevas sesiones de Claude Code / Claude.ai.
-> Refleja el estado REAL del código al 6 Nov 2026 (actualizado: dashboard — evolución en USD con la cotización del dólar del mes en línea punteada; alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
+> Refleja el estado REAL del código al 6 Nov 2026 (actualizado: módulo de Gastos — parsers de cuenta Bradesco (`bradesco_account_csv`) y de tarjeta Mastercard Mercado Pago (`mercadopago_card_pdf`), categorías «Pago de créditos», «Alquiler» y «Sueldo»; dashboard — evolución en USD con la cotización del dólar del mes en línea punteada; alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
 
 ---
 

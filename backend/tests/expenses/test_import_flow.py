@@ -126,3 +126,24 @@ def test_file_name_not_persisted(client, db, card):
     upload(client, CARD, name="Fatura2026-03-20_00000000000000000000.csv")
     b = db.query(ExpImportBatch).one()
     assert "0000000000" not in (b.file_label or "")
+
+
+def test_bradesco_import_classifies_and_leaves_pix_in_review(client, db):
+    mk_account(client, name="Bradesco", parser_key="bradesco_account_csv")
+    r = upload(client, FIX / "bradesco_account_sample.csv")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["rows_total"] == 7 and all(c["ok"] for c in body["validation"])
+    from app.expenses.models import ExpCategory
+    cat = {c.id: c.name for c in db.query(ExpCategory)}
+    by = {}
+    for x in body["rows"]:
+        x["category"] = cat.get(x["category_id"])
+        by.setdefault(x["description_raw"], []).append(x)
+    assert by["PAG JUROS S/CAPITAL PRO*"][0]["kind"] == "provento"
+    assert by["PRESTACAO DE CRED IMOB"][0]["category"] == "Pago de créditos"
+    assert all(x["kind"] == "expense" and x["category"] == "Efectivo" for x in by["SAQUE DINHEIRO BANCO 24H"])
+    assert all(x["needs_review"] for k in ("PIX ENVIADO", "PIX RECEBIDO") for x in by[k])
+    c = client.post(f"/api/expenses/imports/{body['id']}/confirm", json={})
+    assert c.status_code == 200 and c.json()["rows_new"] == 7  # los 2 saques idénticos no se deduplican
+    assert upload(client, FIX / "bradesco_account_sample.csv").status_code == 409

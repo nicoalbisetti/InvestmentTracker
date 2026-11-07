@@ -127,6 +127,9 @@ def _parse_with_name(parser, tmp_path: str, filename: str):
     m = re.search(r"Fatura(\d{4})-(\d{2})-(\d{2})", filename, re.I)
     if parser.key == "xp_card_csv" and m:
         return parser.parse(tmp_path, due_date=_d(int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    m = re.search(r"(20\d{2})[-_](\d{2})", filename)
+    if parser.key == "mercadopago_card_pdf" and m:   # el resumen no trae el año: el nombre lleva el mes de cierre
+        return parser.parse(tmp_path, year=int(m.group(1)))
     return parser.parse(tmp_path)
 
 

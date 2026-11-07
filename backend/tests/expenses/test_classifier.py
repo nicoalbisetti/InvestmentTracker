@@ -154,3 +154,21 @@ def test_pending_groups_totals_in_original_currency(db):
     assert g["count"] == 3
     assert g["totals"] == {"ARS": 1250.5, "USD": 3.2}
     assert g["total_brl"] == 22.25
+
+
+def test_bradesco_rules(db, clf):
+    jscp = clf.classify(1, "PAG JUROS S/CAPITAL PRO*", None, D("100"))
+    cuota = clf.classify(1, "PRESTACAO DE CRED IMOB", None, D("-50"))
+    saque = clf.classify(1, "SAQUE DINHEIRO BANCO 24H", None, D("-1000"))
+    assert (jscp.kind, jscp.needs_review) == ("provento", False)
+    assert (cuota.kind, cuota.needs_review) == ("expense", False)
+    assert db.get(ExpCategory, cuota.category_id).name == "Pago de créditos"
+    assert (saque.kind, db.get(ExpCategory, saque.category_id).name) == ("expense", "Efectivo")
+    # PIX sin contraparte: queda en Revisar para que el usuario decida (inversión propia, gasto, etc.)
+    for desc, amt in (("PIX ENVIADO", D("-9")), ("PIX RECEBIDO", D("9"))):
+        assert clf.classify(1, desc, None, amt).needs_review
+
+
+def test_mercadopago_card_payment_rule(clf):
+    c = clf.classify(1, "Pago de resumen Tarjeta de crédito", None, D("-21472.11"))
+    assert (c.kind, c.needs_review) == ("card_payment", False)
