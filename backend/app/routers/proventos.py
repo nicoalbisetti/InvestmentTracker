@@ -271,6 +271,7 @@ MONTHS = list(range(1, 13))
 def get_proventos_grid(
     year: int = Query(default=None),
     type: Optional[str] = None,
+    location: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """
@@ -285,6 +286,8 @@ def get_proventos_grid(
     )
     if type:
         query = query.filter(Instrument.type == type)
+    if location:
+        query = query.filter(Instrument.location == location)
     instruments = query.all()
 
     inst_ids = [i.id for i in instruments]
