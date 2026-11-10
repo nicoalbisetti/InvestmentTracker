@@ -1,7 +1,7 @@
 # CONTEXT.md — InvestmentTracker
 
 > Documento de contexto para nuevas sesiones de Claude Code / Claude.ai.
-> Refleja el estado REAL del código al 6 Nov 2026 (actualizado: módulo de Gastos — parsers de cuenta Bradesco (`bradesco_account_csv`) y de tarjeta Mastercard Mercado Pago (`mercadopago_card_pdf`), categorías «Pago de créditos», «Alquiler» y «Sueldo»; dashboard — evolución en USD con la cotización del dólar del mes en línea punteada; alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
+> Refleja el estado REAL del código al 9 Nov 2026 (actualizado: proventos — filtro por ubicación en Pagado mensual y Previsión; módulo de Gastos — KPIs del Resumen sobre el período filtrado; parsers de cuenta Bradesco (`bradesco_account_csv`) y de tarjeta Mastercard Mercado Pago (`mercadopago_card_pdf`), categorías «Pago de créditos», «Alquiler» y «Sueldo»; dashboard — evolución en USD con la cotización del dólar del mes en línea punteada; alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
 
 ---
 
@@ -453,13 +453,13 @@ InvestmentTracker/
 |---|---|---|
 | GET | `/?page&limit&status` | Tabla anual por instrumento (año actual = provento_items + forecast) |
 | GET | `/monthly?year` | Serie mensual: {month, amount(pagado), forecast(no pagado)} |
-| GET | `/grid?year&type` | Grilla editable mensual; incluye `currency`, `months_native`/`forecast_months_native` (USD), `forecast_months` (previstos donde no hay pago) y `paid_month_totals` para coloración diferenciada de totales |
+| GET | `/grid?year&type&location` | Grilla editable mensual; incluye `currency`, `months_native`/`forecast_months_native` (USD), `forecast_months` (previstos donde no hay pago) y `paid_month_totals` para coloración diferenciada de totales |
 | PATCH | `/grid/{instrument_id}/{year}/{month}` | Reemplaza TODOS los registros de la celda con uno MANUAL. `amount` va en la moneda del instrumento; si es USD se convierte a BRL con la cotización del mes (`services/provento_currency.py`: Quote del mes → snapshot → última Quote) y guarda `amount_native`. 422 si no hay cotización. |
 
 ### `/api/proventos/forecast`
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/?year&type` | Grilla de previsión; orden: brasil→exterior→tipo→nombre |
+| GET | `/?year&type&location` | Grilla de previsión; orden: brasil→exterior→tipo→nombre |
 | PATCH | `/{instrument_id}/{year}/{month}` | Upsert forecast para una celda. `amount` en moneda del instrumento (misma conversión USD→BRL que la grilla pagada). |
 | POST | `/import/preview` | Preview importación Excel de forecast |
 | POST | `/import/confirm` | Confirma importación de forecast |
@@ -593,6 +593,7 @@ Tres tabs:
 - **Grilla pagado:** editable por celda, orden brasil→exterior→tipo→nombre. Celdas con forecast pero sin pago se muestran en ámbar (*) y se incluyen en los totales. Al editar, el valor previsto se pre-popula en el input. El backend devuelve `forecast_months` y `paid_month_totals` por instrumento.
 - **Moneda del instrumento:** en ambas grillas, las filas de instrumentos USD muestran y se editan en USD (tooltip con el equivalente BRL); totales de fila/columna siempre en BRL. El BRL se calcula con la cotización USD/BRL del mes al guardar (si cambia la cotización después, hay que re-guardar la celda). Los items sin `amount_native` (importados) se muestran como BRL ÷ cotización del mes.
 - **Previsión:** grilla de forecast editable, mismo orden.
+- **Filtro de ubicación:** en «Pagado mensual» y «Previsión», select «Todas las ubicaciones / Brasil / Exterior» junto al filtro de tipo; se filtra en el backend (`location`), por lo que los totales se recalculan.
 **API:** `/api/proventos`, `/api/proventos/monthly`, `/api/proventos/grid`, `/api/proventos/forecast`
 
 ### Transactions (`/transactions`)
@@ -644,7 +645,7 @@ Proyección determinística del portfolio a futuro. Layout dos columnas (md+): p
 **API:** `GET /api/simulation`
 
 ### Gastos (`/gastos`)
-Módulo de gastos con pestañas por `?tab=`: **Resumen** (KPIs, barras apiladas país × mes y categoría × mes, tabla, filtros entidad/país/moneda, cobertura de extractos), **Movimientos** (filtros, edición inline, edición masiva, crear regla; si ya hay una regla parecida sugiere ampliarla y advierte conflictos), **Revisar** (cola por motivo, pares, vínculos con Inversiones y auditoría), **Importar** (wizard con checks de validación + solapas Pendientes —extractos mensuales que faltan por cuenta desde su fecha de alta— e Historial) y **Configuración** (cuentas; reglas con botón "Limpiar reglas similares" que propone unificar reglas redundantes; cada regla del grupo tiene un checkbox, todas marcadas por defecto, para excluir las que no correspondan; se necesitan ≥2). Ítem "Gastos" en el Sidebar. **API:** `/api/expenses/*`. Detalle en `CONTEXT-expenses.md` §11.
+Módulo de gastos con pestañas por `?tab=`: **Resumen** (KPIs del período filtrado: gasto total, ingresos, ahorro = ingresos − gasto; barras apiladas país × mes y categoría × mes, tabla, filtros entidad/país/moneda, cobertura de extractos), **Movimientos** (filtros, edición inline, edición masiva, crear regla; si ya hay una regla parecida sugiere ampliarla y advierte conflictos), **Revisar** (cola por motivo, pares, vínculos con Inversiones y auditoría), **Importar** (wizard con checks de validación + solapas Pendientes —extractos mensuales que faltan por cuenta desde su fecha de alta— e Historial) y **Configuración** (cuentas; reglas con botón "Limpiar reglas similares" que propone unificar reglas redundantes; cada regla del grupo tiene un checkbox, todas marcadas por defecto, para excluir las que no correspondan; se necesitan ≥2). Ítem "Gastos" en el Sidebar. **API:** `/api/expenses/*`. Detalle en `CONTEXT-expenses.md` §11.
 
 ---
 
