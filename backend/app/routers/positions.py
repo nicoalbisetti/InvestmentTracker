@@ -804,6 +804,20 @@ def recalculate_stats(db: Session = Depends(get_db)):
     # Apply to DB
     updated = 0
     instruments_map = {inst.id: inst for inst, _, _, _ in rows}
+
+    # Instruments that no longer hold a balance (closed, or active but at zero)
+    # must not keep their stale cached balance, % or ranks.
+    stale_query = db.query(Instrument).filter(
+        (Instrument.current_balance_brl.isnot(None) & (Instrument.current_balance_brl != 0))
+        | Instrument.portfolio_pct.isnot(None)
+    )
+    if instruments_map:
+        stale_query = stale_query.filter(Instrument.id.notin_(instruments_map))
+    for inst in stale_query.all():
+        inst.current_balance_brl = 0
+        inst.portfolio_pct = None
+        inst.rank_1m = inst.rank_3m = inst.rank_6m = inst.rank_12m = None
+
     for inst in instruments_map.values():
         s = stats.get(inst.id)
         if not s:

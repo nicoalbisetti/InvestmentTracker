@@ -1,7 +1,7 @@
 # CONTEXT.md — InvestmentTracker
 
 > Documento de contexto para nuevas sesiones de Claude Code / Claude.ai.
-> Refleja el estado REAL del código al 9 Nov 2026 (actualizado: proventos — filtro por ubicación en Pagado mensual y Previsión; módulo de Gastos — KPIs del Resumen sobre el período filtrado; parsers de cuenta Bradesco (`bradesco_account_csv`) y de tarjeta Mastercard Mercado Pago (`mercadopago_card_pdf`), categorías «Pago de créditos», «Alquiler» y «Sueldo»; dashboard — evolución en USD con la cotización del dólar del mes en línea punteada; alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
+> Refleja el estado REAL del código al 11 Nov 2026 (actualizado: recalculate-stats limpia el cache de instrumentos cerrados o sin saldo; proventos — filtro por ubicación en Pagado mensual y Previsión; módulo de Gastos — KPIs del Resumen sobre el período filtrado; parsers de cuenta Bradesco (`bradesco_account_csv`) y de tarjeta Mastercard Mercado Pago (`mercadopago_card_pdf`), categorías «Pago de créditos», «Alquiler» y «Sueldo»; dashboard — evolución en USD con la cotización del dólar del mes en línea punteada; alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
 
 ---
 
@@ -431,7 +431,7 @@ InvestmentTracker/
 | POST | `/update-equities-prices?month=YYYY-MM` | Actualiza precios B3 via yfinance |
 | POST | `/update-usd-rate?month=YYYY-MM` | Actualiza cotización USD/BRL. Clasifica posiciones por `Instrument.currency` (no `location`). Persiste `usd_rate` en cada `MonthlyPosition` y en el snapshot, y hace upsert de la cotización del mes en `quotes` (de ahí la leen transacciones, operaciones y proventos). Recalcula snapshot via `sync_snapshot_for_date`. Response incluye `usd_recalculated`, `brl_recalculated`, `skipped_no_balance`. |
 | POST | `/copy-previous-month` | Copia balances/quantities de los instrumentos activos al mes actual |
-| POST | `/recalculate-stats` | Recalcula current_balance_brl, portfolio_pct, return_1m/3m/6m/12m (vía compute_period_return), return_source, rankings |
+| POST | `/recalculate-stats` | Recalcula current_balance_brl, portfolio_pct, return_1m/3m/6m/12m (vía compute_period_return), return_source, rankings; limpia saldo, % y rankings de instrumentos cerrados o sin saldo |
 | POST | `/ensure-month` | Crea MonthlyPosition vacía para instrument_id+month si no existe; retorna mp_id |
 
 ### `/api/history`
