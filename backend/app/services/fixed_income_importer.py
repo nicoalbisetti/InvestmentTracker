@@ -18,6 +18,8 @@ from sqlalchemy.orm import Session
 from app.models.instrument import Instrument
 from app.models.monthly_position import MonthlyPosition
 from app.models.instrument_code_mapping import InstrumentCodeMapping
+from app.models.portfolio_snapshot import PortfolioSnapshot
+from app.services.snapshot_sync import sync_snapshot_for_date
 from app.schemas.fixed_income_import import (
     ImportConfig, ParsedInstrument, DiffItem, ImportResult,
 )
@@ -851,6 +853,8 @@ def apply_import(
             db.rollback()
             continue
 
+    db.flush()
+    sync_snapshot_for_date(db, period_date)
     db.commit()
 
     return ImportResult(
@@ -909,6 +913,9 @@ def _upsert_position(
         else:
             pos.balance_brl = p.valor_brl
 
+    if config.import_values and p.valor_brl is not None and (inst is None or inst.currency != "USD"):
+        _recalculate_usd(pos, db)
+
     if config.import_quantities and p.quantidade is not None:
         pos.quantity = p.quantidade
 
@@ -919,3 +926,19 @@ def _upsert_position(
         pos.capital_invested = p.capital_invested
 
     return "created" if is_new else "updated"
+
+
+def _recalculate_usd(pos: MonthlyPosition, db: Session) -> None:
+    """Saldo en USD derivado del saldo en BRL, con la cotización de la posición o la del mes.
+
+    Sin cotización queda en NULL: un saldo en USD calculado sobre el valor anterior sería incorrecto.
+    """
+    rate = pos.usd_rate
+    if not rate:
+        snap = db.query(PortfolioSnapshot).filter(PortfolioSnapshot.date == pos.date).first()
+        rate = snap.usd_rate if snap else None
+    if rate and pos.balance_brl is not None:
+        pos.usd_rate = rate
+        pos.balance_usd = round(pos.balance_brl / rate, 2)
+    else:
+        pos.balance_usd = None

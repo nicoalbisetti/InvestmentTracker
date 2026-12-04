@@ -1,7 +1,7 @@
 # CONTEXT.md — InvestmentTracker
 
 > Documento de contexto para nuevas sesiones de Claude Code / Claude.ai.
-> Refleja el estado REAL del código al 11 Nov 2026 (actualizado: recalculate-stats limpia el cache de instrumentos cerrados o sin saldo; proventos — filtro por ubicación en Pagado mensual y Previsión; módulo de Gastos — KPIs del Resumen sobre el período filtrado; parsers de cuenta Bradesco (`bradesco_account_csv`) y de tarjeta Mastercard Mercado Pago (`mercadopago_card_pdf`), categorías «Pago de créditos», «Alquiler» y «Sueldo»; dashboard — evolución en USD con la cotización del dólar del mes en línea punteada; alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
+> Refleja el estado REAL del código al 4 Dic 2026 (actualizado: la importación de renta fija recalcula el saldo en USD y el total del mes; recalculate-stats limpia el cache de instrumentos cerrados o sin saldo; proventos — filtro por ubicación en Pagado mensual y Previsión; módulo de Gastos — KPIs del Resumen sobre el período filtrado; parsers de cuenta Bradesco (`bradesco_account_csv`) y de tarjeta Mastercard Mercado Pago (`mercadopago_card_pdf`), categorías «Pago de créditos», «Alquiler» y «Sueldo»; dashboard — evolución en USD con la cotización del dólar del mes en línea punteada; alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
 
 ---
 
@@ -492,7 +492,7 @@ InvestmentTracker/
 | Método | Ruta | Descripción |
 |---|---|---|
 | POST | `/preview` | Parsea Excel, calcula diff, devuelve token (30 min TTL) |
-| POST | `/confirm` | Aplica import usando token |
+| POST | `/confirm` | Aplica import usando token; recalcula `balance_usd` (cotización de la posición o del snapshot del mes; NULL si no hay) y el total del snapshot del período |
 | GET | `/suggestions?file_token&codigo` | Sugerencias de matching para un código |
 | POST | `/map-instrument` | Persiste mapeo codigo_excel → instrument_id |
 
@@ -611,6 +611,7 @@ Catálogo de instrumentos editable. Import Excel genérico (drag & drop). Cotiza
 ### ImportFixedIncome (`/import/fixed-income`)
 Wizard 3 pasos: (1) subir archivo + config, (2) preview del diff con tabla paginada, (3) resultado.
 Soporta cross-custodio, mapeo manual de instrumentos.
+Al confirmar, los saldos en USD y el total del mes quedan consistentes con los saldos en BRL importados.
 **API:** `/api/import/fixed-income/*`
 
 ### ImportProventos (`/import/proventos`)
@@ -770,7 +771,7 @@ El cliente Axios inyecta `X-Env: demo` si `localStorage.app_env === "demo"`.
 - [x] Histórico matriz mensual/anual: instrumento × período, filtros instrumento/custodio/tipo/mercado, BRL/USD toggle, export CSV client-side
 - [x] Resumen anual: tabla + gráfico apilado
 - [x] Proventos: tabla histórica (año actual desde provento_items + forecast), gráfico barras apiladas (Pagado + Previsto), grilla editable, previsión
-- [x] Importador Fixed Income (renta fija): wizard 3 pasos, diff preview, cross-custodio, mapeo manual
+- [x] Importador Fixed Income (renta fija): wizard 3 pasos, diff preview, cross-custodio, mapeo manual, recálculo de USD y total del mes al confirmar
 - [x] Importador Proventos: wizard 3 pasos, deduplicación, mapeo manual
 - [x] CRUD transacciones con recálculo automático de posiciones mensuales
 - [x] Catálogo de instrumentos editable
