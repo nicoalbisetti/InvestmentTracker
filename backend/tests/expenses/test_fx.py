@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -68,3 +68,21 @@ def test_manual_rate_not_overwritten_by_refresh(db):
 def test_unsupported_currency(db):
     with pytest.raises(ValueError):
         fx.convert(db, 1.0, "EUR", date(2026, 4, 2), fake_fetch)
+
+
+def test_future_dated_rows_do_not_redownload_per_row(db):
+    """Resumen de tarjeta aún no vencido: todas las filas se imputan a una fecha futura sin cotización todavía.
+    Importarlo no puede bajar las series una vez por fila (la pantalla corta a los 30 s)."""
+    today, due = date.today(), date.today() + timedelta(days=5)
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if "olinda" in url:
+            return {"value": [{"cotacaoVenda": 5.0, "dataHoraCotacao": f"{today} 13:00:00.0"}]}
+        return [{"venta": 1000.0, "fecha": today.isoformat()}]
+
+    results = [fx.convert(db, 1000.0, "ARS", due, fetch) for _ in range(50)]
+
+    assert all((c.amount_usd, c.amount_brl, c.estimated) == (1.0, 5.0, False) for c in results)
+    assert len(calls) <= 4  # a lo sumo un intento de refresco (PTAX + MEP) por cada serie

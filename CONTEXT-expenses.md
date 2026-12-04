@@ -125,6 +125,8 @@ por categoría, por entidad y por país (`by_country`: BR/AR según la cuenta), 
 PTAX venta (BCB Olinda; sólo días hábiles → día anterior) y MEP venta (argentinadatos, por día calendario). Cache en
 `exp_fx_rates`; no vuelve a bajar series que el cache ya cubre. Si la API falla usa el último valor y marca
 `fx_estimated`. Carga manual (`PUT /fx/rates`) nunca se pisa; `POST /fx/recompute?from&to` recalcula un rango.
+Dentro de una misma sesión (una importación o un recálculo) cada (par, día) sin cotización exacta se intenta bajar **una
+sola vez**: los resúmenes de tarjeta aún no vencidos imputan todas las filas a una fecha futura, que usa el último valor.
 
 ## 10. Endpoints (`/api/expenses`)
 
