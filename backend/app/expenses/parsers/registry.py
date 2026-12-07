@@ -7,10 +7,11 @@ from app.expenses.parsers.mercadopago_card_pdf import MercadoPagoCardPdf
 from app.expenses.parsers.mercadopago_pdf import MercadoPagoPdf
 from app.expenses.parsers.santander_ar_account_pdf import SantanderArAccountPdf
 from app.expenses.parsers.santander_ar_card_pdf import SantanderArCardPdf
+from app.expenses.parsers.santander_br_card_pdf import SantanderBrCardPdf
 from app.expenses.parsers.xp_account_csv import XpAccountCsv
 from app.expenses.parsers.xp_card_csv import XpCardCsv
 
-PARSERS = [XpAccountCsv(), XpCardCsv(), InterAccountCsv(), BradescoAccountCsv(), MercadoPagoPdf(), MercadoPagoCardPdf(), SantanderArAccountPdf(), SantanderArCardPdf(), InterCardPdf()]
+PARSERS = [XpAccountCsv(), XpCardCsv(), InterAccountCsv(), BradescoAccountCsv(), MercadoPagoPdf(), MercadoPagoCardPdf(), SantanderArAccountPdf(), SantanderArCardPdf(), SantanderBrCardPdf(), InterCardPdf()]
 
 
 def get_parser(key: str):
