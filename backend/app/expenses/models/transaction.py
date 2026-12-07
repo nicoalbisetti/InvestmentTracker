@@ -9,7 +9,7 @@ from app.expenses.db import ExpBase
 KINDS = (
     "expense", "refund", "income", "own_transfer", "card_payment",
     "investment_contribution", "investment_withdrawal", "provento",
-    "fx_conversion", "unknown",
+    "fx_conversion", "asset_division", "unknown",
 )
 CLASSIFICATION_SOURCES = ("own_account", "rule", "manual", "default")
 

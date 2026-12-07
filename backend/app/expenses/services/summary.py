@@ -5,7 +5,7 @@ Cada movimiento cae en exactamente un balde (ver `bucket`):
   income    : income (clasificado)
   income_pending : entrada sin clasificar (default + revisión): NO suma a ingresos hasta que se clasifique, se informa aparte
   provento  : provento
-  excluded  : own_transfer, card_payment cubierto/interno, investment_*, fx_conversion, unknown
+  excluded  : own_transfer, card_payment cubierto/interno, investment_*, fx_conversion, asset_division, unknown
 """
 import calendar
 from collections import defaultdict

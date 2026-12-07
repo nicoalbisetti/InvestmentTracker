@@ -16,7 +16,7 @@ from app.expenses.services.normalize import match_key, normalize_merchant, strip
 TRANSFER_RE = re.compile(r"^\s*(pix|ted|doc|transfer[eê]ncia|transferencia)\b", re.I)
 
 POSITIVE_KINDS = {"refund", "income", "provento", "investment_withdrawal"}
-NEGATIVE_KINDS = {"expense", "investment_contribution"}
+NEGATIVE_KINDS = {"expense", "investment_contribution", "asset_division"}
 
 
 @dataclass

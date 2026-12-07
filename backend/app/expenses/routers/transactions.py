@@ -43,7 +43,8 @@ def list_transactions(
     currency: Optional[str] = None, tx_currency: Optional[str] = None, db: Session = Depends(get_exp_db),
 ):
     if expense_only:
-        return _summary_drilldown(db, date_from, date_to, entity, country, expense_category, currency, tx_currency, page, page_size)
+        return _summary_drilldown(db, date_from, date_to, entity, country, expense_category, currency, tx_currency, page, page_size,
+                                  kind=kind, category_id=category_id, account_id=account_id, needs_review=needs_review, q=q)
     query = db.query(ExpTransaction).join(ExpAccount, ExpAccount.id == ExpTransaction.account_id)
     if kind:
         query = query.filter(ExpTransaction.kind == kind)
@@ -77,13 +78,22 @@ def list_transactions(
             "items": [_out(t, accounts[t.account_id], cats, ents) for t in rows]}
 
 
-def _summary_drilldown(db, date_from, date_to, entity, country, category, currency, tx_currency, page, page_size):
-    """Movimientos que componen una celda del Resumen: mismos baldes, categoría y exclusiones que `summary.summary`."""
+def _summary_drilldown(db, date_from, date_to, entity, country, category, currency, tx_currency, page, page_size, *,
+                       kind=None, category_id=None, account_id=None, needs_review=None, q=None):
+    """Movimientos que componen una celda del Resumen: mismos baldes, categoría y exclusiones que `summary.summary`.
+    Los filtros de Movimientos (tipo, categoría, cuenta, pendientes, texto) se aplican además, como en el listado normal."""
+    needle = q.lower() if q else None
     cats = {c.id: c.name for c in db.query(ExpCategory)}
     unclassified = next((i for i, n in cats.items() if n == "Sin clasificar"), None)
     rows = []
     for t, acc, _ in summary_svc.query_transactions(db, date_from, date_to, entity, country):
         if summary_svc.bucket(t, acc.kind) != "expense":
+            continue
+        if (kind and t.kind != kind) or (category_id and t.category_id != category_id) or (account_id and t.account_id != account_id):
+            continue
+        if needs_review is not None and bool(t.needs_review) != needs_review:
+            continue
+        if needle and needle not in f"{t.description_raw or ''} {t.counterparty or ''}".lower():
             continue
         if tx_currency and t.currency != tx_currency:
             continue

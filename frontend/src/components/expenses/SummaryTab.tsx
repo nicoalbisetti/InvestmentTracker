@@ -10,7 +10,7 @@ import { categoryColor, fmtMoney, monthLabel } from '../../utils/expenses';
 
 export default function SummaryTab() {
   const [entities, setEntities] = useState<ExpEntity[]>([]);
-  const [filters, setFilters] = useState({ from: '', to: '', entity: '', country: '', currency: 'BRL' });
+  const [filters, setFilters] = useState(() => ({ from: `${new Date().getFullYear()}-01`, to: new Date().toISOString().slice(0, 7), entity: '', country: '', currency: 'BRL' }));
   const [data, setData] = useState<Summary | null>(null);
   const [nativeCur, setNativeCur] = useState('');
   const [loading, setLoading] = useState(true);
@@ -38,18 +38,13 @@ export default function SummaryTab() {
     return Object.keys(tot).sort((a, b) => tot[b] - tot[a]);
   }, [months]);
   const countryData = months.map(m => ({ month: monthLabel(m.month), BR: m.by_country?.BR ?? 0, AR: m.by_country?.AR ?? 0 }));
-  // Mes de referencia de los KPIs: el último mes con extracto de TODAS las cuentas que tienen datos
-  // (si no, un mes con una cuenta sin importar parecería un mes de poco gasto).
-  const ref = useMemo(() => {
-    const cov = (data?.coverage ?? []).filter(c => c.months.length > 0);
-    const full = months.filter(m => cov.every(c => c.months.includes(m.month)));
-    return full.length ? full[full.length - 1] : months[months.length - 1];
-  }, [months, data]);
-  const last = ref;
-  const refIdx = ref ? months.findIndex(m => m.month === ref.month) : -1;
-  const partial = !!ref && refIdx !== months.length - 1;
-  const lastSix = months.slice(Math.max(0, refIdx - 5), refIdx + 1);
-  const avg6 = lastSix.length ? lastSix.reduce((s, m) => s + m.expenses, 0) / lastSix.length : 0;
+  // KPIs: totales del período filtrado (suma de todos los meses que devuelve el resumen).
+  const totals = useMemo(() => {
+    const sum = (k: 'expenses' | 'income' | 'proventos' | 'income_pending') => months.reduce((acc, m) => acc + (m[k] ?? 0), 0);
+    const expenses = sum('expenses'), income = sum('income');
+    return { expenses, income, proventos: sum('proventos'), pending: sum('income_pending'), savings: income - expenses };
+  }, [months]);
+  const range = months.length ? `${monthLabel(months[0].month)} – ${monthLabel(months[months.length - 1].month)}` : undefined;
   const money = (v: number | null | undefined) => fmtMoney(v, cur);
   // Enlace a Movimientos con los filtros del Resumen; `month` acota a un mes y `category` a una categoría (vacío = todas).
   const drillLink = (month?: string, category?: string) => {
@@ -101,12 +96,11 @@ export default function SummaryTab() {
 
       {error && <div className="card text-rose-500 text-sm">{error}</div>}
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <KpiCard loading={loading} title={`Gasto ${last ? monthLabel(last.month) : ''}`} value={money(last?.expenses)}
-          subtitle={partial ? 'último mes con todos los extractos' : undefined} />
-        <KpiCard loading={loading} title="Promedio 6 meses" value={money(avg6)} />
-        <KpiCard loading={loading} title="Ingresos" value={money(last?.income)} subtitle={[last?.proventos ? `+ proventos ${money(last.proventos)}` : '', last?.income_pending ? `${money(last.income_pending)} de entradas sin clasificar (no incluidas)` : ''].filter(Boolean).join(' · ') || undefined} />
-        <KpiCard loading={loading} title="Ahorro" value={money(last?.savings)} />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard loading={loading} title="Gasto total" value={money(totals.expenses)} subtitle={range} />
+        <KpiCard loading={loading} title="Ingresos" value={money(totals.income)}
+          subtitle={[totals.proventos ? `+ proventos ${money(totals.proventos)}` : '', totals.pending ? `${money(totals.pending)} de entradas sin clasificar (no incluidas)` : ''].filter(Boolean).join(' · ') || undefined} />
+        <KpiCard loading={loading} title="Ahorro" value={money(totals.savings)} subtitle="ingresos − gasto" />
         <KpiCard loading={loading} title="Pendiente de revisar" value={`${data?.pending_review_pct ?? 0}%`} subtitle="de los movimientos" />
       </div>
 

@@ -9,11 +9,11 @@ export const KIND_LABELS: Record<string, string> = {
   expense: 'Gasto', refund: 'Devolución', income: 'Ingreso', own_transfer: 'Transf. propia',
   card_payment: 'Pago tarjeta', investment_contribution: 'Aporte inversión',
   investment_withdrawal: 'Rescate inversión', provento: 'Provento', fx_conversion: 'Cambio de moneda',
-  unknown: 'Desconocido',
+  asset_division: 'División de bienes', unknown: 'Desconocido',
 };
 
 export const PARSER_LABELS: Record<string, string> = {
-  mercadopago_pdf: 'Mercado Pago · cuenta (PDF)', santander_ar_account_pdf: 'Santander AR · cuenta (PDF)', santander_ar_card_pdf: 'Santander AR · tarjeta VISA/AMEX (PDF)', inter_card_pdf: 'Inter · fatura tarjeta (PDF con clave)', xp_account_csv: 'XP · cuenta (CSV)', xp_card_csv: 'XP · fatura tarjeta (CSV)', inter_account_csv: 'Inter · cuenta (CSV)',
+  mercadopago_pdf: 'Mercado Pago · cuenta (PDF)', santander_ar_account_pdf: 'Santander AR · cuenta (PDF)', santander_ar_card_pdf: 'Santander AR · tarjeta VISA/AMEX (PDF)', santander_br_card_pdf: 'Santander BR · fatura tarjeta AMEX (PDF)', inter_card_pdf: 'Inter · fatura tarjeta (PDF con clave)', xp_account_csv: 'XP · cuenta (CSV)', xp_card_csv: 'XP · fatura tarjeta (CSV)', inter_account_csv: 'Inter · cuenta (CSV)',
 };
 
 const PALETTE = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#06b6d4', '#8b5cf6', '#ec4899', '#84cc16',
