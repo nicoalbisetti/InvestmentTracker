@@ -62,8 +62,11 @@ def parse_page_model(words, separators, desc_x_min=60.0):
         # orden vertical: lo que está arriba de la fecha, lo que comparte línea con ella y lo de abajo
         parts = [txt for txt in (
             " ".join(w["text"] for w in ws if desc_x_min <= w["x0"] < id_x0 - 1) for _, ws in _lines(cell)) if txt]
+        # las compras de dólares traen, entre el importe y el saldo, el equivalente en pesos y la cotización:
+        # el importe es el primer monto tras el ID y el saldo, el último
+        moneys = re.findall(MONEY, text[m.start(1):])
         rows.append({
-            "date": ws0[0]["text"], "id": m.group(1), "amount": m.group(2), "balance": m.group(3),
+            "date": ws0[0]["text"], "id": m.group(1), "amount": moneys[0], "balance": moneys[-1],
             "lines": parts,
         })
     return rows
