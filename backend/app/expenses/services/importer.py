@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.expenses.models import ExpAccount, ExpImportBatch, ExpLink, ExpTransaction
 from app.expenses.models.fx_rate import PAIR_USDARS, PAIR_USDBRL
 from app.expenses.parsers import NeedsDueDate, detect_parser
-from app.expenses.parsers._pdf import is_encrypted
+from app.expenses.parsers._pdf import is_encrypted, unwrap_pdf
 from app.expenses.parsers.base import ParseError
 from app.expenses.services import fx, linking
 from app.expenses.services.classifier import Classifier
@@ -39,6 +39,7 @@ def _json_safe(v):
 
 def create_preview(db: Session, data: bytes, filename: str, account_id: Optional[int] = None,
                    due_date: Optional[date] = None, fetch=None) -> dict:
+    data = unwrap_pdf(data)  # PDF dentro de un adjunto MIME (descargas del banco)
     # los PDF se detectan por contenido (necesitan el archivo completo); los CSV, por su cabecera
     parser = detect_parser(filename, data if data[:5] == b"%PDF-" else data[:4096])
     if parser is None:

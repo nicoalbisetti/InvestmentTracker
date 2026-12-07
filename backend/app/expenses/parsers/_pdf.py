@@ -10,6 +10,18 @@ def is_pdf(data: bytes) -> bool:
     return data[:5] == b"%PDF-"
 
 
+def unwrap_pdf(data: bytes) -> bytes:
+    """Algunas descargas del banco guardan el PDF dentro de un mensaje MIME (partes `Content-Type` + PDF crudo):
+    si el archivo no empieza con `%PDF-` pero lo trae poco después, devuelve sólo el PDF (de `%PDF-` a `%%EOF`)."""
+    if data[:5] == b"%PDF-":
+        return data
+    start = data.find(b"%PDF-", 0, 4096)
+    if start < 0:
+        return data
+    end = data.rfind(b"%%EOF")
+    return data[start:end + 5] if end > start else data[start:]
+
+
 def open_pdf(data: bytes, password: Optional[str] = None):
     """Abre un PDF en memoria; la clave (si hay) se usa sólo acá, nunca se guarda ni se loguea."""
     return pdfplumber.open(io.BytesIO(data), password=password or "")
