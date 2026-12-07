@@ -1,11 +1,11 @@
 from pydantic import BaseModel, field_validator
 from typing import Literal, Optional
-from datetime import date, datetime
+from datetime import date as Date, datetime
 
 
 class EquityTradeCreate(BaseModel):
     instrument_id: int
-    date: date
+    date: Date
     trade_type: Literal["compra", "venta"]
     quantity: float
     price: float
@@ -21,7 +21,7 @@ class EquityTradeCreate(BaseModel):
 
 
 class EquityTradeUpdate(BaseModel):
-    date: Optional[date] = None
+    date: Optional[Date] = None
     trade_type: Optional[Literal["compra", "venta"]] = None
     quantity: Optional[float] = None
     price: Optional[float] = None
@@ -32,7 +32,7 @@ class EquityTradeUpdate(BaseModel):
 class EquityTradeOut(BaseModel):
     id: int
     instrument_id: int
-    date: date
+    date: Date
     trade_type: str
     quantity: float
     price: float

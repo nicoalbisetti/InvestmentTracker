@@ -57,6 +57,7 @@ export default function TransactionFormModal({ open, onClose, onSaved, instrumen
   const [form, setForm] = useState(EMPTY_FORM);
   const [formInstrumentId, setFormInstrumentId] = useState<number | ''>('');
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   // Quote lookup state
   const [quoteRate, setQuoteRate] = useState<number | null>(null);
@@ -81,6 +82,7 @@ export default function TransactionFormModal({ open, onClose, onSaved, instrumen
   useEffect(() => {
     if (!open) return;
     resetQuoteState();
+    setSaveError('');
     if (editingTx) {
       setForm({
         date: editingTx.date,
@@ -147,14 +149,15 @@ export default function TransactionFormModal({ open, onClose, onSaved, instrumen
   }, [open, form.date, formInstrumentId, form.type]);
 
   const handleSave = async () => {
-    if (!form.date) return;
-    if (!editingTx && formInstrumentId === '') return;
+    setSaveError('');
+    if (!form.date) { setSaveError('Ingresá una fecha.'); return; }
+    if (!editingTx && formInstrumentId === '') { setSaveError('Seleccioná un instrumento.'); return; }
 
     // Validate primary field
     if (showCurrencyUI && instrumentCurrency === 'USD') {
-      if (!form.amount_usd) return;
+      if (!form.amount_usd) { setSaveError('Ingresá el monto en USD.'); return; }
     } else {
-      if (!form.amount_brl) return;
+      if (!form.amount_brl) { setSaveError('Ingresá el monto en BRL.'); return; }
     }
 
     setSaving(true);
@@ -193,6 +196,9 @@ export default function TransactionFormModal({ open, onClose, onSaved, instrumen
       }
       closeModal();
       onSaved();
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      setSaveError(typeof detail === 'string' ? detail : 'No se pudo guardar la transacción.');
     } finally {
       setSaving(false);
     }
@@ -372,6 +378,7 @@ export default function TransactionFormModal({ open, onClose, onSaved, instrumen
               <label className="block text-sm font-medium mb-1">Notas</label>
               <textarea className="input resize-none" rows={2} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
             </div>
+            {saveError && <p className="text-sm text-red-500">{saveError}</p>}
             <div className="flex gap-3 pt-2">
               <button className="btn-secondary flex-1" onClick={closeModal}>Cancelar</button>
               <button className="btn-primary flex-1" onClick={handleSave} disabled={saving}>

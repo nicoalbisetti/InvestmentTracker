@@ -599,7 +599,7 @@ Tres tabs:
 ### Transactions (`/transactions`)
 CRUD de transacciones manuales (aplicacion, rescate, provento, outro).
 Barra de filtros: custodio (XP/SANTANDER/INTER/XP_INTERNATIONAL), mes/año (input type=month), tipo, instrumento (combobox con búsqueda). Botón "Limpiar filtros" visible solo cuando hay filtro activo. Conteo "X transacciones" debajo de los filtros.
-Edición: botón Editar abre modal pre-cargado. Instrumento se muestra como texto estático (no editable) en modo edición.
+Edición: botón Editar abre modal pre-cargado. Instrumento se muestra como texto estático (no editable) en modo edición. Las validaciones y errores de la API se muestran en rojo dentro del modal. Bug corregido: `TransactionUpdate.date` y `EquityTradeUpdate.date` estaban tipados como `Optional[None]` (el campo `date` sombreaba el tipo `date`) y todo PUT con fecha devolvía 422; ahora los schemas importan `date as Date`.
 **Formulario compartido:** `frontend/src/components/TransactionFormModal.tsx` (modal de alta/edición con cotización del mes y monto por moneda). Lo usan Transactions (alta/edición, combobox de instrumento) y Positions (alta con `fixedInstrument`, instrumento no editable).
 **Componente reutilizable:** `frontend/src/components/ui/InstrumentCombobox.tsx` — combobox con búsqueda en tiempo real por nombre y custodian, ícono X para limpiar, dropdown scrollable 200px.
 **API:** `/api/transactions`
