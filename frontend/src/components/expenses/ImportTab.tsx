@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  apiErrorDetail, Batch, confirmImport, deleteImport, ExpAccount, getAccounts, getCategories, getImports, getPendingImports, PendingImports, uploadImport, ExpCategory,
+  apiErrorDetail, Batch, confirmImport, deleteImport, ExpAccount, getAccounts, getCategories, getImports, getPendingImports, markEmptyPeriods, PendingAccount, PendingImports, unmarkEmptyPeriod, uploadImport, ExpCategory,
 } from '../../api/expenses';
 import { fmtDate } from '../../utils/formatters';
 import { ACCOUNT_KIND_LABELS, BATCH_STATUS_LABELS, fmtMoney, KIND_LABELS, monthLabel, PARSER_LABELS } from '../../utils/expenses';
+
+/** Meses (YYYY-MM) que abarca un lote: el de la fatura en tarjetas, el rango del extracto en cuentas o, sin período, el mes en que se importó. */
+const batchMonths = (b: Batch): [string, string] => {
+  if (b.statement_period) return [b.statement_period, b.statement_period];
+  const from = (b.period_start ?? b.created_at).slice(0, 7);
+  return [from, (b.period_end ?? b.period_start ?? b.created_at).slice(0, 7)];
+};
 
 interface Need { message: string; candidates?: { id: number; name: string }[]; needsDueDate?: boolean }
 
@@ -14,6 +21,9 @@ export default function ImportTab() {
   const [pending, setPending] = useState<PendingImports | null>(null);
   const [view, setView] = useState<'pendientes' | 'historial'>('pendientes');
   const [showUpToDate, setShowUpToDate] = useState(false);
+  const [histAccount, setHistAccount] = useState('');
+  const [histFrom, setHistFrom] = useState('');
+  const [histTo, setHistTo] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [accountId, setAccountId] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -69,6 +79,23 @@ export default function ImportTab() {
     if (!confirmDialog(`¿Borrar el lote #${b.id}? Se eliminan sus movimientos (incluidas las ediciones manuales).`)) return;
     await deleteImport(b.id); loadHistory();
   };
+
+  const markEmpty = async (a: PendingAccount, periods: string[]) => {
+    if (periods.length > 1 && !confirmDialog(`¿Marcar ${periods.length} meses de ${a.name} como sin movimientos?`)) return;
+    await markEmptyPeriods(a.account_id, periods).catch(() => setError('No se pudo marcar el mes'));
+    loadHistory();
+  };
+  const unmarkEmpty = async (a: PendingAccount, period: string) => {
+    await unmarkEmptyPeriod(a.account_id, period).catch(() => setError('No se pudo desmarcar el mes'));
+    loadHistory();
+  };
+
+  const filteredHistory = useMemo(() => history.filter(b => {
+    if (histAccount && b.account_id !== Number(histAccount)) return false;
+    const [from, to] = batchMonths(b);
+    return (!histFrom || to >= histFrom) && (!histTo || from <= histTo);
+  }), [history, histAccount, histFrom, histTo]);
+  const histFiltered = Boolean(histAccount || histFrom || histTo);
 
   const uploadRef = useRef<HTMLDivElement>(null);
   const importFor = (id: number) => {
@@ -183,10 +210,22 @@ export default function ImportTab() {
             </p>
             {late.map(a => (
               <div key={a.account_id} className="card flex items-center justify-between gap-3 border-rose-200 dark:border-rose-900">
-                <div className="text-sm">
-                  <b>{a.name}</b> <span className="text-slate-500">· {ACCOUNT_KIND_LABELS[a.kind] ?? a.kind}</span>
-                  <div className="text-rose-600">Faltan: {a.missing.map(monthLabel).join(' · ')}
-                    {a.last_period_end && <span className="text-slate-400"> (último: {fmtDate(a.last_period_end)})</span>}</div>
+                <div className="text-sm space-y-1">
+                  <div><b>{a.name}</b> <span className="text-slate-500">· {ACCOUNT_KIND_LABELS[a.kind] ?? a.kind}</span>
+                    {a.last_period_end && <span className="text-slate-400"> · último: {fmtDate(a.last_period_end)}</span>}</div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-rose-600">Faltan:</span>
+                    {a.missing.map(m => (
+                      <span key={m} className="badge bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 inline-flex items-center gap-1">
+                        {monthLabel(m)}
+                        <button className="text-slate-400 hover:text-emerald-600" title="Marcar como sin movimientos" onClick={() => markEmpty(a, [m])}>✓</button>
+                      </span>
+                    ))}
+                    {a.missing.length > 1 && (
+                      <button className="text-xs text-slate-500 hover:text-emerald-600" onClick={() => markEmpty(a, a.missing)}>Todos sin movimientos</button>
+                    )}
+                  </div>
+                  <EmptyMonths account={a} onUnmark={unmarkEmpty} />
                 </div>
                 <button className="btn-primary" onClick={() => importFor(a.account_id)}>Importar</button>
               </div>
@@ -200,7 +239,8 @@ export default function ImportTab() {
                   <ul className="mt-2 space-y-1">
                     {upToDate.map(a => (
                       <li key={a.account_id} className="flex items-center justify-between gap-3 text-slate-600 dark:text-slate-300">
-                        <span>{a.name} <span className="text-slate-400">· {monthLabel(a.current_month)} {a.current_month_imported ? 'importado' : 'abierto'}</span></span>
+                        <span>{a.name} <span className="text-slate-400">· {monthLabel(a.current_month)} {a.current_month_imported ? 'importado' : 'abierto'}</span>
+                          <EmptyMonths account={a} onUnmark={unmarkEmpty} /></span>
                         <button className="text-xs text-indigo-600" onClick={() => importFor(a.account_id)}>Importar</button>
                       </li>
                     ))}
@@ -213,14 +253,36 @@ export default function ImportTab() {
       })()}
 
       {view === 'historial' && (
+      <div className="space-y-3">
+      <div className="flex flex-wrap gap-3 items-end">
+        <div className="flex flex-col gap-1 min-w-[180px]">
+          <label className="text-xs font-medium text-gray-500">Cuenta</label>
+          <select className="input text-sm py-1.5" value={histAccount} onChange={e => setHistAccount(e.target.value)}>
+            <option value="">Todas</option>
+            {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-xs font-medium text-gray-500">Período desde</label>
+          <input type="month" className="input text-sm py-1.5" value={histFrom} onChange={e => setHistFrom(e.target.value)} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-xs font-medium text-gray-500">Período hasta</label>
+          <input type="month" className="input text-sm py-1.5" value={histTo} onChange={e => setHistTo(e.target.value)} />
+        </div>
+        {histFiltered && (
+          <button className="btn-secondary" onClick={() => { setHistAccount(''); setHistFrom(''); setHistTo(''); }}>Limpiar</button>
+        )}
+        <span className="text-xs text-slate-500 pb-2">{filteredHistory.length} de {history.length} lotes</span>
+      </div>
       <div className="card p-0 overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 dark:bg-gray-800">
             <tr>{['#', 'Cuenta', 'Formato', 'Período', 'Nuevas', 'Duplicadas', 'Estado', ''].map(h => <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-            {history.length === 0 ? <tr><td colSpan={8} className="px-3 py-6 text-center text-gray-400">Todavía no hay importaciones</td></tr> :
-              history.map(b => (
+            {filteredHistory.length === 0 ? <tr><td colSpan={8} className="px-3 py-6 text-center text-gray-400">{history.length === 0 ? 'Todavía no hay importaciones' : 'Ningún lote coincide con los filtros'}</td></tr> :
+              filteredHistory.map(b => (
                 <tr key={b.id}>
                   <td className="px-3 py-2">{b.id}</td><td className="px-3 py-2">{accName(b.account_id)}</td>
                   <td className="px-3 py-2">{PARSER_LABELS[b.parser_key] ?? b.parser_key}</td>
@@ -233,7 +295,24 @@ export default function ImportTab() {
           </tbody>
         </table>
       </div>
+      </div>
       )}
+    </div>
+  );
+}
+
+function EmptyMonths({ account, onUnmark }: { account: PendingAccount; onUnmark: (a: PendingAccount, period: string) => void }) {
+  if (!account.empty_months?.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+      <span>Sin movimientos:</span>
+      {account.empty_months.map(m => (
+        <span key={m} className="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 inline-flex items-center gap-1">
+          {monthLabel(m)}
+          <button className="text-slate-400 hover:text-rose-600" title="Quitar la marca (vuelve a figurar como pendiente si no tiene extracto)"
+            onClick={() => onUnmark(account, m)}>✕</button>
+        </span>
+      ))}
     </div>
   );
 }

@@ -73,10 +73,14 @@ export const conflictSummary = (c: RuleConflicts): string => {
 };
 export interface PendingAccount {
   account_id: number; name: string; kind: ExpAccount['kind']; opened_on: string | null; missing: string[];
-  current_month: string; current_month_imported: boolean; last_period_end: string | null;
+  current_month: string; current_month_imported: boolean; last_period_end: string | null; empty_months: string[];
 }
 export interface PendingImports { accounts: PendingAccount[]; pending_accounts: number; pending_statements: number }
 export const getPendingImports = (): Promise<PendingImports> => client.get(`${B}/imports/pending`).then(r => r.data);
+export const markEmptyPeriods = (accountId: number, periods: string[]): Promise<{ empty_months: string[] }> =>
+  client.post(`${B}/imports/pending/empty`, { account_id: accountId, periods }).then(r => r.data);
+export const unmarkEmptyPeriod = (accountId: number, period: string): Promise<void> =>
+  client.delete(`${B}/imports/pending/empty/${accountId}/${period}`).then(() => undefined);
 export const getImports = (): Promise<Batch[]> => client.get(`${B}/imports`).then(r => r.data);
 export const uploadImport = (file: File, accountId?: number, dueDate?: string): Promise<Batch> => {
   const f = new FormData();

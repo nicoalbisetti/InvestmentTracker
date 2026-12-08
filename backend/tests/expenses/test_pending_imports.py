@@ -58,3 +58,37 @@ def test_endpoint_and_opened_on_in_account_api(client, db):
     r = client.patch(f"/api/expenses/accounts/{a.id}", json={"opened_on": "2026-02-01"})
     assert r.json()["opened_on"] == "2026-02-01"
     assert client.get("/api/expenses/imports/pending").status_code == 200
+
+
+def test_months_marked_empty_are_not_pending(db):
+    from app.expenses.services.pending import mark_empty, unmark_empty
+    a = acct(db, kind="credit_card", opened_on=D(2026, 1, 1))
+    batch(db, a, period="2026-01")
+    batch(db, a, period="2026-04")
+    assert mark_empty(db, a.id, ["2026-02", "2026-03", "2026-02"]) == ["2026-02", "2026-03"]
+    r = pending_statements(db, D(2026, 5, 10))
+    assert r["accounts"][0]["missing"] == [] and r["accounts"][0]["empty_months"] == ["2026-02", "2026-03"]
+    assert r["pending_statements"] == 0
+    unmark_empty(db, a.id, "2026-03")
+    assert pending_statements(db, D(2026, 5, 10))["accounts"][0]["missing"] == ["2026-03"]
+
+
+def test_bank_partial_month_can_be_marked_empty(db):
+    from app.expenses.services.pending import mark_empty
+    a = acct(db, opened_on=D(2026, 1, 1))
+    batch(db, a, D(2026, 1, 12), D(2026, 10, 15))  # sin movimientos al principio de enero ni después del 15/10
+    assert pending_statements(db, D(2026, 11, 20))["accounts"][0]["missing"] == ["2026-01", "2026-10"]
+    mark_empty(db, a.id, ["2026-01", "2026-10"])
+    assert pending_statements(db, D(2026, 11, 20))["accounts"][0]["missing"] == []
+
+
+def test_empty_period_endpoints(client, db):
+    a = acct(db, opened_on=D(2026, 1, 1))
+    r = client.post("/api/expenses/imports/pending/empty", json={"account_id": a.id, "periods": ["2026-02"]})
+    assert r.status_code == 200 and r.json()["empty_months"] == ["2026-02"]
+    assert client.post("/api/expenses/imports/pending/empty", json={"account_id": a.id, "periods": ["2026-13"]}).status_code == 422
+    assert client.post("/api/expenses/imports/pending/empty", json={"account_id": 999, "periods": ["2026-02"]}).status_code == 404
+    pend = client.get("/api/expenses/imports/pending").json()["accounts"][0]
+    assert "2026-02" not in pend["missing"] and pend["empty_months"] == ["2026-02"]
+    assert client.delete(f"/api/expenses/imports/pending/empty/{a.id}/2026-02").status_code == 200
+    assert "2026-02" in client.get("/api/expenses/imports/pending").json()["accounts"][0]["missing"]
