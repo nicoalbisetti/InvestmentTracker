@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.expenses.models import ExpAccount, ExpImportBatch
+from app.expenses.models import ExpAccount, ExpEmptyPeriod, ExpImportBatch
 
 # Los extractos de cuenta no empiezan/terminan justo el 1 ni el último día (fines de semana, cierres): se tolera este desvío
 TOLERANCE_DAYS = 5
@@ -56,13 +56,39 @@ def pending_statements(db: Session, today: date) -> dict:
         start = a.opened_on.replace(day=1) if a.opened_on else first_imported
         if start is None:  # sin fecha de alta ni extractos: no hay desde cuándo exigirlos
             continue
+        empty = {e.period for e in db.query(ExpEmptyPeriod).filter_by(account_id=a.id)}
         closed = [m for m in _months(start, current) if m < current]
-        missing = [_ym(m) for m in closed if not covered(m)]
+        missing = [_ym(m) for m in closed if not covered(m) and _ym(m) not in empty]
         last = max((b.period_end for b in batches if b.period_end), default=None)
         out.append({
             "account_id": a.id, "name": a.name, "kind": a.kind, "opened_on": a.opened_on.isoformat() if a.opened_on else None,
             "missing": missing, "current_month": _ym(current), "current_month_imported": covered(current) if start <= current else True,
-            "last_period_end": last.isoformat() if last else None,
+            "last_period_end": last.isoformat() if last else None, "empty_months": sorted(empty),
         })
     return {"accounts": out, "pending_accounts": sum(1 for x in out if x["missing"]),
             "pending_statements": sum(len(x["missing"]) for x in out)}
+
+
+def _check_period(period: str) -> str:
+    try:
+        y, m = int(period[:4]), int(period[5:7])
+        if len(period) != 7 or period[4] != "-" or not 1 <= m <= 12:
+            raise ValueError
+    except ValueError:
+        raise ValueError("El período tiene que ser YYYY-MM")
+    return f"{y}-{m:02d}"
+
+
+def mark_empty(db: Session, account_id: int, periods: list[str]) -> list[str]:
+    """Marca meses como "sin movimientos" (idempotente). Devuelve los meses marcados de la cuenta."""
+    periods = [_check_period(p) for p in periods]
+    have = {e.period for e in db.query(ExpEmptyPeriod).filter_by(account_id=account_id)}
+    for p in sorted(set(periods) - have):
+        db.add(ExpEmptyPeriod(account_id=account_id, period=p))
+    db.commit()
+    return sorted(have | set(periods))
+
+
+def unmark_empty(db: Session, account_id: int, period: str) -> None:
+    db.query(ExpEmptyPeriod).filter_by(account_id=account_id, period=_check_period(period)).delete()
+    db.commit()

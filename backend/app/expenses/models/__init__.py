@@ -6,8 +6,9 @@ from app.expenses.models.transaction import ExpTransaction, KINDS, CLASSIFICATIO
 from app.expenses.models.rule import ExpRule
 from app.expenses.models.link import ExpLink
 from app.expenses.models.fx_rate import ExpFxRate
+from app.expenses.models.empty_period import ExpEmptyPeriod
 
 __all__ = [
     "ExpEntity", "ExpAccount", "ExpImportBatch", "ExpCategory", "ExpTransaction",
-    "ExpRule", "ExpLink", "ExpFxRate", "KINDS", "CLASSIFICATION_SOURCES",
+    "ExpRule", "ExpLink", "ExpFxRate", "ExpEmptyPeriod", "KINDS", "CLASSIFICATION_SOURCES",
 ]
