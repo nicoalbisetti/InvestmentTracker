@@ -6,7 +6,7 @@ type Body = Record<string, unknown>;
 export interface ExpAccount {
   id: number; name: string; institution: string; country: 'AR' | 'BR'; kind: 'bank' | 'wallet' | 'credit_card';
   currency: string; parser_key: string | null; paid_from_account_id: number | null;
-  default_entity_id: number | null; has_statements: boolean; itemizes_investments: boolean; active: boolean; owner_identifiers?: string[];
+  default_entity_id: number | null; has_statements: boolean; itemizes_investments: boolean; active: boolean; opened_on: string | null; owner_identifiers?: string[];
 }
 export interface ExpCategory { id: number; name: string; is_system: boolean; active: boolean }
 export interface ExpEntity { id: number; code: string; name: string; active: boolean }
@@ -21,7 +21,7 @@ export interface ExpTx {
 }
 export interface SummaryMonth {
   month: string; expenses: number; income: number; income_pending: number; proventos: number; savings: number; no_detail: number;
-  by_category: Record<string, number>; by_entity: Record<string, number>;
+  by_category: Record<string, number>; by_entity: Record<string, number>; by_country: Record<string, number>;
 }
 export interface SummaryBlock { months: SummaryMonth[]; rows_without_fx: number }
 export interface Summary extends Partial<SummaryBlock> {
@@ -53,8 +53,30 @@ export const getTransactions = (params: Params): Promise<{ total: number; page: 
 export const patchTransaction = (id: number, d: Body) =>
   client.patch(`${B}/transactions/${id}`, d).then(r => r.data);
 export const bulkPatch = (d: Body) => client.post(`${B}/transactions/bulk`, d).then(r => r.data);
-export const previewRule = (d: Body): Promise<{ count: number }> =>
+export interface RuleConflicts {
+  manual: { count: number; sample: { id: number; description: string }[] };
+  other_rules: { rule_id: number; count: number }[];
+  shadowed_by: number[];
+  lost: { count: number };
+}
+export const previewRule = (d: Body): Promise<{ count: number; conflicts: RuleConflicts }> =>
   client.post(`${B}/rules/preview`, d).then(r => r.data);
+
+/** Texto en español con los conflictos de una regla; vacío si no hay ninguno. */
+export const conflictSummary = (c: RuleConflicts): string => {
+  const parts: string[] = [];
+  if (c.manual.count) parts.push(`${c.manual.count} movimiento(s) clasificados a mano con otra categoría/tipo`);
+  for (const o of c.other_rules) parts.push(`${o.count} movimiento(s) hoy clasificados por la regla #${o.rule_id} con otra categoría/tipo`);
+  if (c.shadowed_by.length) parts.push(`la(s) regla(s) #${c.shadowed_by.join(', #')} tienen prioridad sobre esta`);
+  if (c.lost.count) parts.push(`${c.lost.count} movimiento(s) dejarían de matchear`);
+  return parts.length ? `⚠ Conflictos:\n- ${parts.join('\n- ')}` : '';
+};
+export interface PendingAccount {
+  account_id: number; name: string; kind: ExpAccount['kind']; opened_on: string | null; missing: string[];
+  current_month: string; current_month_imported: boolean; last_period_end: string | null;
+}
+export interface PendingImports { accounts: PendingAccount[]; pending_accounts: number; pending_statements: number }
+export const getPendingImports = (): Promise<PendingImports> => client.get(`${B}/imports/pending`).then(r => r.data);
 export const getImports = (): Promise<Batch[]> => client.get(`${B}/imports`).then(r => r.data);
 export const uploadImport = (file: File, accountId?: number, dueDate?: string): Promise<Batch> => {
   const f = new FormData();
@@ -106,11 +128,14 @@ export const getAudit = (from?: string, to?: string): Promise<Audit> =>
 
 export interface MerchantGroup {
   key: string; sign: 'positive' | 'negative'; merchant: string; count: number; total_brl: number;
+  /** Suma de importes absolutos por moneda original ({ ARS: 1234.5, USD: 3.2 }). */
+  totals: Record<string, number>;
   first: string; last: string; countries: string[]; sample: string[];
 }
 export interface GroupRuleInput { key: string; sign: string; kind: string; category_id?: number; entity_id?: number; needs_review?: boolean }
-export const getMerchantGroups = (limit = 100): Promise<MerchantGroup[]> =>
-  client.get(`${B}/review/merchant-groups`, { params: { limit } }).then(r => r.data);
+export interface GroupFilters { q?: string; sign?: string; country?: string }
+export const getMerchantGroups = (limit = 100, f: GroupFilters = {}): Promise<MerchantGroup[]> =>
+  client.get(`${B}/review/merchant-groups`, { params: { limit, q: f.q || undefined, sign: f.sign || undefined, country: f.country || undefined } }).then(r => r.data);
 export const applyMerchantGroups = (items: GroupRuleInput[]): Promise<{ key: string; rule_id: number; applied: number }[]> =>
   client.post(`${B}/review/merchant-groups/apply`, { items }).then(r => r.data);
 export const reapplyRules = (): Promise<{ reclassified: number; resolved: number }> =>
@@ -137,6 +162,18 @@ export const createRule = (d: RuleInput): Promise<ExpRule & { applied: number }>
 export const patchRule = (id: number, d: RuleInput): Promise<ExpRule & { applied: number }> => client.patch(`${B}/rules/${id}`, d).then(r => r.data);
 export const deleteRule = (id: number) => client.delete(`${B}/rules/${id}`).then(r => r.data);
 export const reorderRules = (ids: number[]): Promise<{ moved: number }> => client.post(`${B}/rules/reorder`, { ids }).then(r => r.data);
+export interface SuggestCandidate { rule: ExpRule; proposed_pattern: string; conflicts: RuleConflicts }
+export const suggestRules = (d: { tx_id: number; kind?: string; category_id?: number | null; entity_id?: number | null }):
+  Promise<{ key: string; candidates: SuggestCandidate[]; new_rule_conflicts: RuleConflicts }> =>
+  client.post(`${B}/rules/suggest`, d).then(r => r.data);
+export interface SimilarGroup {
+  rule_ids: number[]; rules: ExpRule[]; proposed_pattern: string; priority: number;
+  matched: { count: number; sample: { id: number; description: string }[] }; conflicts: RuleConflicts;
+}
+export const getSimilarGroups = (): Promise<SimilarGroup[]> => client.get(`${B}/rules/similar-groups`).then(r => r.data);
+export const unifyRules = (d: { rule_ids: number[]; pattern: string }):
+  Promise<{ rule: ExpRule; deleted: number[]; repointed: number; applied: number }> =>
+  client.post(`${B}/rules/unify`, d).then(r => r.data);
 export const createCategory = (name: string) => client.post(`${B}/categories`, { name }).then(r => r.data);
 
 export interface FxRate { date: string; rate: number; source: string }

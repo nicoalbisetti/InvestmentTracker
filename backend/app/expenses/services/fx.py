@@ -113,11 +113,16 @@ def get_rate(db: Session, pair: str, d: date, fetch: Optional[Fetcher] = None) -
     Día exacto o forward fill (fin de semana/feriado, hasta MAX_LOOKBACK_DAYS) -> no estimado.
     Si no hay nada en cache se intenta refrescar; si la API falla se usa el último valor
     conocido marcado estimated; None si no existe ninguno.
+
+    Se intenta refrescar una sola vez por (par, día) en cada sesión: las filas de un resumen que todavía
+    no venció se imputan a una fecha sin cotización, y bajar las series por cada fila tarda minutos.
     """
     fetch = fetch or _http_get_json
     hit = _lookup(db, pair, d)
-    if hit is None or (not hit[1] and d > date.today() - timedelta(days=3)):
-        refresh(db, d - timedelta(days=MAX_LOOKBACK_DAYS), d, fetch)
+    tried = db.info.setdefault("fx_refresh_tried", set())
+    if (hit is None or (not hit[1] and d > date.today() - timedelta(days=3))) and (pair, d) not in tried:
+        tried.add((pair, d))
+        refresh(db, d - timedelta(days=MAX_LOOKBACK_DAYS), d, fetch, (pair,))
         hit = _lookup(db, pair, d)
     if hit is not None:
         return hit[0], False

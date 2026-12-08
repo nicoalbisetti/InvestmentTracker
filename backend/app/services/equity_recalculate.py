@@ -40,9 +40,11 @@ def _fetch_month_end_price(instrument: Instrument, month_end: date) -> Optional[
     try:
         import yfinance as yf
         hist = yf.Ticker(symbol).history(start=month_end - timedelta(days=7), end=month_end + timedelta(days=1))
-        if hist.empty:
+        # El día en curso puede venir con Close=NaN (sin cierre todavía)
+        closes = hist["Close"].dropna()
+        if closes.empty:
             return None
-        val = float(hist["Close"].iloc[-1])
+        val = float(closes.iloc[-1])
         return val if val > 0 else None
     except Exception:
         logger.warning("equity_recalculate: fallo fetch de precio para %s en %s", symbol, month_end)
@@ -161,8 +163,12 @@ def recalculate_equity_positions(instrument_id: int, from_date: date, db: Sessio
             if fetched_price:
                 mp.unit_price = fetched_price
 
+        # Sin cantidad no hay saldo, tenga o no precio (venta total)
+        if running_qty == 0:
+            mp.balance_brl = 0.0
+            mp.balance_usd = 0.0
         # Si hay unit_price, recalcular balance_brl / balance_usd
-        if mp.unit_price is not None:
+        elif mp.unit_price is not None:
             if is_usd:
                 rate = mp.usd_rate or _get_monthly_rate(mp.date, db)
                 mp.balance_usd = round(running_qty * mp.unit_price, 2)

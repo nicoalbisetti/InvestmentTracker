@@ -556,5 +556,30 @@
   "pattern": "Bitcoin|Alpha Trading",
   "amount_sign": "any",
   "kind": "fx_conversion"
+ },
+ {
+  "seed_key": "br_jscp",
+  "priority": 125,
+  "field": "description_raw",
+  "pattern": "PAG JUROS S/CAPITAL",
+  "amount_sign": "positive",
+  "kind": "provento"
+ },
+ {
+  "seed_key": "br_credito_imob",
+  "priority": 255,
+  "field": "description_raw",
+  "pattern": "PRESTACAO DE CRED IMOB",
+  "amount_sign": "negative",
+  "kind": "expense",
+  "category": "Pago de créditos"
+ },
+ {
+  "seed_key": "ar_card_pay_mp",
+  "priority": 451,
+  "field": "description_raw",
+  "pattern": "^Pago de resumen Tarjeta de cr[eé]dito",
+  "amount_sign": "negative",
+  "kind": "card_payment"
  }
 ]

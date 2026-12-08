@@ -43,3 +43,8 @@ def test_batch_unique_account_hash(db):
     db.add(mk())
     with pytest.raises(IntegrityError):
         db.commit()
+
+
+def test_income_and_credit_categories_seeded(db):
+    names = {c.name for c in db.query(ExpCategory)}
+    assert {"Alquiler", "Sueldo", "Pago de créditos"} <= names

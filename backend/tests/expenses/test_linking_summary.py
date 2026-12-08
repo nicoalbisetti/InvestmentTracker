@@ -125,6 +125,21 @@ def test_payment_without_statement_counts_as_no_detail_until_batch_imported(db, 
     assert S.bucket(p, "bank") == "excluded"  # ya hay detalle: deja de contarse
 
 
+def test_payment_from_other_account_links_only_by_brand_and_exact_amount(db):
+    main, other = acct(db, "Banco"), acct(db, "Otro banco")
+    amex = acct(db, "Santander AMEX", kind="credit_card", paid_from=main.id)
+    visa = acct(db, "Santander VISA", kind="credit_card", paid_from=main.id)
+    b = batch(db, amex, D(2026, 3, 20), 500)
+    batch(db, visa, D(2026, 3, 20), 500)
+    ok = tx(db, other, D(2026, 3, 20), -500, "card_payment", desc="SANTANDER AMEX")
+    no_brand = tx(db, other, D(2026, 3, 20), -500, "card_payment", desc="PAGAMENTO FATURA")
+    partial = tx(db, other, D(2026, 3, 21), -300, "card_payment", desc="SANTANDER AMEX")
+    linking.link_statements(db)
+    assert ok.statement_batch_id == b.id          # otra cuenta pagadora: marca + importe exacto
+    assert no_brand.statement_batch_id is None    # sin marca no se adivina
+    assert partial.statement_batch_id is None     # importe distinto: sólo vale para la cuenta pagadora configurada
+
+
 def test_far_payment_not_linked(db, cards):
     pay, card = cards
     batch(db, card, D(2026, 3, 20), 100)
@@ -163,6 +178,38 @@ def test_summary_buckets_and_consistency(db, cards):
     assert jan["expenses"] == 110.0 and jan["income"] == 1000 and jan["proventos"] == 50 and jan["savings"] == 890
     assert jan["by_category"] == {"Supermercado": 70.0, "Tarjeta sin detalle": 40.0} and jan["no_detail"] == 40
     assert feb["expenses"] == 70.0  # sólo el consumo de la fatura; el pago cubierto no suma
+
+
+def test_drilldown_matches_summary_cells(db, cards):
+    from app.expenses.routers.transactions import _summary_drilldown
+    pay, card = cards
+    cat = db.query(ExpCategory).filter_by(name="Supermercado").one().id
+    tx(db, pay, D(2026, 1, 5), -100, "expense", cat=cat)
+    tx(db, pay, D(2026, 1, 6), 30, "refund", cat=cat)
+    tx(db, pay, D(2026, 1, 7), 1000, "income")
+    tx(db, pay, D(2026, 1, 12), -40, "card_payment")  # sin detalle
+    tx(db, pay, D(2026, 2, 3), -9, "expense", cat=cat)
+    linking.rebuild(db)
+    jan = S.summary(db, "2026-01", "2026-01")["months"][0]
+    for category, expected in [("Supermercado", 70.0), ("Tarjeta sin detalle", 40.0), (None, 110.0)]:
+        r = _summary_drilldown(db, D(2026, 1, 1), D(2026, 1, 31), None, None, category, "BRL", None, 1, 50)
+        assert round(-sum(i["amount_brl"] for i in r["items"]), 2) == expected == (jan["by_category"].get(category) if category else jan["expenses"])
+    assert _summary_drilldown(db, D(2026, 1, 1), D(2026, 1, 31), None, None, "Supermercado", "BRL", None, 1, 50)["total"] == 2
+
+
+def test_drilldown_applies_movements_filters(db, cards):
+    from app.expenses.routers.transactions import _summary_drilldown
+    pay, card = cards
+    t1 = tx(db, pay, D(2026, 1, 5), -100, "expense")
+    t1.description_raw, t1.needs_review = "Pix Juan Perez", True
+    t2 = tx(db, pay, D(2026, 1, 6), -50, "expense")
+    t2.description_raw, t2.needs_review = "Supermercado Dia", False
+    db.commit(); linking.rebuild(db)
+    run = lambda **kw: _summary_drilldown(db, D(2026, 1, 1), D(2026, 1, 31), None, None, None, "BRL", None, 1, 50, **kw)
+    assert run()["total"] == 2
+    assert [i["id"] for i in run(q="juan perez")["items"]] == [t1.id]
+    assert [i["id"] for i in run(needs_review=False)["items"]] == [t2.id]
+    assert run(q="nada")["total"] == 0
 
 
 def test_every_transaction_falls_in_exactly_one_bucket(db, cards):

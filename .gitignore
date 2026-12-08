@@ -55,3 +55,6 @@ backend/app/expenses/seed/*.local.json
 backend/tests/expenses/*golden*.json
 backend/*.expenses*.db
 exports/
+
+# brainstorming temporal de Claude
+.superpowers/

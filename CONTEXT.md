@@ -1,7 +1,7 @@
 # CONTEXT.md — InvestmentTracker
 
 > Documento de contexto para nuevas sesiones de Claude Code / Claude.ai.
-> Refleja el estado REAL del código al 22 Oct 2026 (actualizado: módulo de Gastos — ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
+> Refleja el estado REAL del código al 4 Dic 2026 (actualizado: la importación de renta fija recalcula el saldo en USD y el total del mes; recalculate-stats limpia el cache de instrumentos cerrados o sin saldo; proventos — filtro por ubicación en Pagado mensual y Previsión; módulo de Gastos — KPIs del Resumen sobre el período filtrado; parsers de cuenta Bradesco (`bradesco_account_csv`) y de tarjeta Mastercard Mercado Pago (`mercadopago_card_pdf`), categorías «Pago de créditos», «Alquiler» y «Sueldo»; dashboard — evolución en USD con la cotización del dólar del mes en línea punteada; alta de operación/transacción desde la fila de Posiciones; importador de renta fija — mismo ticker en instrumentos distintos por custodio; recálculo de operaciones — precio de Yahoo ignora cierres NaN del día en curso y venta total deja saldos BRL/USD en 0; módulo de Gastos — unificación de reglas parecidas, ver `CONTEXT-expenses.md`; proventos pagados/previstos se cargan en la moneda del instrumento; precio medio editable a mano en Posiciones; recálculo de avg_price desde operaciones desactivado).
 
 ---
 
@@ -411,7 +411,7 @@ InvestmentTracker/
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/kpis` | total_brl, ytd_pct, monthly_change, proventos_ytd, proventos_projection |
-| GET | `/evolution?range=1y\|3y\|5y\|all&currency=BRL\|USD` | Serie histórica del portfolio |
+| GET | `/evolution?range=1y\|3y\|5y\|all&currency=BRL\|USD` | Serie histórica del portfolio; cada punto trae `usd_rate` (cotización USD/BRL del mes: la de `portfolio_snapshots.usd_rate`, que es la aplicada a los saldos en USD; si falta, la de `quotes`; o null). |
 | GET | `/distribution` | Distribución por tipo, custodio y localización. Response: `{ by_type, by_custodian, by_location }`. `by_location` agrupa por `Instrument.location` (null → "brasil"). |
 | GET | `/evolution-by-type?range=...` | Evolución apilada por tipo |
 | GET | `/benchmarks?range=...` | CDI/IPCA desde BCB (cacheado en market_rates) |
@@ -429,9 +429,9 @@ InvestmentTracker/
 | GET | `/last-fixed-income-date` | Último mes importado (renta_fija) |
 | GET | `/count-without-price` | Count de renta_fija activos sin balance |
 | POST | `/update-equities-prices?month=YYYY-MM` | Actualiza precios B3 via yfinance |
-| POST | `/update-usd-rate?month=YYYY-MM` | Actualiza cotización USD/BRL. Clasifica posiciones por `Instrument.currency` (no `location`). Persiste `usd_rate` en cada `MonthlyPosition`. Recalcula snapshot via `sync_snapshot_for_date`. Response incluye `usd_recalculated`, `brl_recalculated`, `skipped_no_balance`. |
+| POST | `/update-usd-rate?month=YYYY-MM` | Actualiza cotización USD/BRL. Clasifica posiciones por `Instrument.currency` (no `location`). Persiste `usd_rate` en cada `MonthlyPosition` y en el snapshot, y hace upsert de la cotización del mes en `quotes` (de ahí la leen transacciones, operaciones y proventos). Recalcula snapshot via `sync_snapshot_for_date`. Response incluye `usd_recalculated`, `brl_recalculated`, `skipped_no_balance`. |
 | POST | `/copy-previous-month` | Copia balances/quantities de los instrumentos activos al mes actual |
-| POST | `/recalculate-stats` | Recalcula current_balance_brl, portfolio_pct, return_1m/3m/6m/12m (vía compute_period_return), return_source, rankings |
+| POST | `/recalculate-stats` | Recalcula current_balance_brl, portfolio_pct, return_1m/3m/6m/12m (vía compute_period_return), return_source, rankings; limpia saldo, % y rankings de instrumentos cerrados o sin saldo |
 | POST | `/ensure-month` | Crea MonthlyPosition vacía para instrument_id+month si no existe; retorna mp_id |
 
 ### `/api/history`
@@ -453,13 +453,13 @@ InvestmentTracker/
 |---|---|---|
 | GET | `/?page&limit&status` | Tabla anual por instrumento (año actual = provento_items + forecast) |
 | GET | `/monthly?year` | Serie mensual: {month, amount(pagado), forecast(no pagado)} |
-| GET | `/grid?year&type` | Grilla editable mensual; incluye `currency`, `months_native`/`forecast_months_native` (USD), `forecast_months` (previstos donde no hay pago) y `paid_month_totals` para coloración diferenciada de totales |
+| GET | `/grid?year&type&location` | Grilla editable mensual; incluye `currency`, `months_native`/`forecast_months_native` (USD), `forecast_months` (previstos donde no hay pago) y `paid_month_totals` para coloración diferenciada de totales |
 | PATCH | `/grid/{instrument_id}/{year}/{month}` | Reemplaza TODOS los registros de la celda con uno MANUAL. `amount` va en la moneda del instrumento; si es USD se convierte a BRL con la cotización del mes (`services/provento_currency.py`: Quote del mes → snapshot → última Quote) y guarda `amount_native`. 422 si no hay cotización. |
 
 ### `/api/proventos/forecast`
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/?year&type` | Grilla de previsión; orden: brasil→exterior→tipo→nombre |
+| GET | `/?year&type&location` | Grilla de previsión; orden: brasil→exterior→tipo→nombre |
 | PATCH | `/{instrument_id}/{year}/{month}` | Upsert forecast para una celda. `amount` en moneda del instrumento (misma conversión USD→BRL que la grilla pagada). |
 | POST | `/import/preview` | Preview importación Excel de forecast |
 | POST | `/import/confirm` | Confirma importación de forecast |
@@ -492,7 +492,7 @@ InvestmentTracker/
 | Método | Ruta | Descripción |
 |---|---|---|
 | POST | `/preview` | Parsea Excel, calcula diff, devuelve token (30 min TTL) |
-| POST | `/confirm` | Aplica import usando token |
+| POST | `/confirm` | Aplica import usando token; recalcula `balance_usd` (cotización de la posición o del snapshot del mes; NULL si no hay) y el total del snapshot del período |
 | GET | `/suggestions?file_token&codigo` | Sugerencias de matching para un código |
 | POST | `/map-instrument` | Persiste mapeo codigo_excel → instrument_id |
 
@@ -540,7 +540,7 @@ InvestmentTracker/
 | GET | `/api/simulation` | Proyección determinística del portfolio. Query params: `horizon_months` (int 1-120, default 60), `monthly_contribution_brl` (float, default 0), `rate_renta_fija/accion/fii/fundo/internacional` (float anual, defaults 0.13/0.12/0.10/0.11/0.10). Clasifica por tipo e custodian (XP_INTERNATIONAL/XP_INTERNACIONAL → internacional). Proporciones fijas desde snapshot inicial. Response: `{snapshot_date, initial_total_brl, data: [{month, date, total, renta_fija, accion, fii, fundo, internacional}]}` |
 
 ### `/api/expenses` (módulo de Gastos)
-Detalle de todos los endpoints en `CONTEXT-expenses.md` §10. Resumen: `accounts`, `imports` (preview/confirm/delete, 409 si el archivo ya se importó), `transactions` (filtros, PATCH, bulk, crear regla), `summary`, `review-queue`, `coverage`, `links/*` (pares, vínculos con Inversiones: sugerir/confirmar/rechazar), `audit/investments` (sólo lectura), `rules`, `categories`, `entities`, `fx/*`, `demo/regenerate`. Usa la base de gastos según `X-Env`; sólo `links`/`audit` leen (nunca escriben) la base de Inversiones.
+Detalle de todos los endpoints en `CONTEXT-expenses.md` §10. Resumen: `accounts`, `imports` (preview/confirm/delete, 409 si el archivo ya se importó), `transactions` (filtros, PATCH, bulk, crear regla o ampliar una existente con `extend_rule_id`), `summary`, `review-queue`, `coverage`, `links/*` (pares, vínculos con Inversiones: sugerir/confirmar/rechazar), `audit/investments` (sólo lectura), `rules` (incl. `suggest`, `similar-groups`, `unify`; `preview` devuelve `conflicts`), `categories`, `entities`, `fx/*`, `demo/regenerate`. Usa la base de gastos según `X-Env`; sólo `links`/`audit` leen (nunca escriben) la base de Inversiones.
 
 ### Otros
 | Método | Ruta | Descripción |
@@ -555,7 +555,7 @@ Detalle de todos los endpoints en `CONTEXT-expenses.md` §10. Resumen: `accounts
 
 ### Dashboard (`/`)
 Banda ticker animada (TickerBand) al tope con precio y variación del día de instrumentos accion/fii.
-KPIs (total cartera, variación del mes, YTD, proventos pagados + proyección), gráfico de evolución,
+KPIs (total cartera, variación del mes, YTD, proventos pagados + proyección), gráfico de evolución (en USD suma una segunda línea punteada ámbar con la cotización USD/BRL del mes, en un eje derecho propio),
 distribución por tipo/custodio/localización (tres donuts con porcentaje en tooltip y leyenda), top/bottom 5, vencimientos.
 **API:** `/api/dashboard/kpis`, `/evolution`, `/distribution`, `/top-bottom`, `/benchmarks`, `/maturities`, `/api/ticker/quotes`
 
@@ -563,6 +563,7 @@ distribución por tipo/custodio/localización (tres donuts con porcentaje en too
 Tabla de posiciones filtrable/paginable/sortable. Sort default: brasil→exterior→tipo→nombre.
 Botones para importar Fixed Income, actualizar precios B3, actualizar USD/BRL, copiar mes ant.
 Edición inline: celdas de Saldo BRL, Saldo USD y Cantidad son clickeables para todos los tipos. La celda "Precio actual" (P. Unit.) es clickeable y editable solo para instrumentos tipo accion/fii — muestra subrayado punteado al hover; instrumentos sin precio muestran "Sin precio" en gris itálico. La celda "Precio medio" también es clickeable/editable para accion/fii (PATCH `/avg-price`).
+Alta desde la fila: el botón **+** de la columna de acciones abre un modal sin salir de la página. Acciones y FII → `EquityTradeForm` (compra/venta, `lockInstrument`, `POST /api/equity-trades/`, avisa los meses recalculados); resto de tipos → `TransactionFormModal` (aplicación/rescate/provento/otro, instrumento fijo, cotización del mes y monto por moneda). Al guardar se recarga la tabla y se muestra un aviso.
 **API:** `/api/positions`, `/api/positions/export`, `/api/positions/copy-previous-month`, etc.
 
 ### History (`/history`)
@@ -582,7 +583,7 @@ Nota: también existe endpoint legacy para historial de un instrumento (`/api/hi
 ### Annual (`/annual`) — Análisis de Patrimonio
 Dos vistas con toggle Anual/Mensual.
 **Vista Anual:** 4 cards de métricas (total aportado, ganado por mercado, CAGR, mejor año); gráfico de barras agrupadas (Recharts ComposedChart) con aportes netos + valorización por año y línea de patrimonio fin en eje Y derecho; tabla con columnas: Año | Inicio | Aportes netos | Valorización | Fin | Crecim. | % Valor. | Fuente (⚡ calculated / 📋 legacy). Lógica híbrida por año: usa Transaction si hay datos, AnnualSummary como fallback legacy.
-**Vista Mensual:** selector de año (DESC); 3 cards (patrimonio fin, aportes netos %, valorización %); gráfico de líneas (patrimonio total + valorización acumulada), Dot personalizado en meses con movimientos (verde=aporte, rojo=rescate); tooltip muestra aportes netos acumulados del año (azul/rojo/gris según valor, calculado con reduce en frontend). Sin lista de movimientos.
+**Vista Mensual:** selector de año (DESC); 3 cards (patrimonio fin, aportes netos %, valorización %); gráfico de líneas (patrimonio total + valorización acumulada), Dot personalizado en meses con movimientos (verde=aporte, rojo=rescate); tooltip muestra aportes netos acumulados del año (azul/rojo/gris según valor, calculado con reduce en frontend) y los movimientos del mes sumarizados por instrumento (neto firmado, mayores primero). Sin lista de movimientos.
 **API:** `/api/annual`, `/api/annual/monthly?year=`
 
 ### Proventos (`/proventos`)
@@ -592,12 +593,14 @@ Tres tabs:
 - **Grilla pagado:** editable por celda, orden brasil→exterior→tipo→nombre. Celdas con forecast pero sin pago se muestran en ámbar (*) y se incluyen en los totales. Al editar, el valor previsto se pre-popula en el input. El backend devuelve `forecast_months` y `paid_month_totals` por instrumento.
 - **Moneda del instrumento:** en ambas grillas, las filas de instrumentos USD muestran y se editan en USD (tooltip con el equivalente BRL); totales de fila/columna siempre en BRL. El BRL se calcula con la cotización USD/BRL del mes al guardar (si cambia la cotización después, hay que re-guardar la celda). Los items sin `amount_native` (importados) se muestran como BRL ÷ cotización del mes.
 - **Previsión:** grilla de forecast editable, mismo orden.
+- **Filtro de ubicación:** en «Pagado mensual» y «Previsión», select «Todas las ubicaciones / Brasil / Exterior» junto al filtro de tipo; se filtra en el backend (`location`), por lo que los totales se recalculan.
 **API:** `/api/proventos`, `/api/proventos/monthly`, `/api/proventos/grid`, `/api/proventos/forecast`
 
 ### Transactions (`/transactions`)
 CRUD de transacciones manuales (aplicacion, rescate, provento, outro).
 Barra de filtros: custodio (XP/SANTANDER/INTER/XP_INTERNATIONAL), mes/año (input type=month), tipo, instrumento (combobox con búsqueda). Botón "Limpiar filtros" visible solo cuando hay filtro activo. Conteo "X transacciones" debajo de los filtros.
-Edición: botón Editar abre modal pre-cargado. Instrumento se muestra como texto estático (no editable) en modo edición.
+Edición: botón Editar abre modal pre-cargado. Instrumento se muestra como texto estático (no editable) en modo edición. Las validaciones y errores de la API se muestran en rojo dentro del modal. Bug corregido: `TransactionUpdate.date` y `EquityTradeUpdate.date` estaban tipados como `Optional[None]` (el campo `date` sombreaba el tipo `date`) y todo PUT con fecha devolvía 422; ahora los schemas importan `date as Date`.
+**Formulario compartido:** `frontend/src/components/TransactionFormModal.tsx` (modal de alta/edición con cotización del mes y monto por moneda). Lo usan Transactions (alta/edición, combobox de instrumento) y Positions (alta con `fixedInstrument`, instrumento no editable).
 **Componente reutilizable:** `frontend/src/components/ui/InstrumentCombobox.tsx` — combobox con búsqueda en tiempo real por nombre y custodian, ícono X para limpiar, dropdown scrollable 200px.
 **API:** `/api/transactions`
 
@@ -608,6 +611,7 @@ Catálogo de instrumentos editable. Import Excel genérico (drag & drop). Cotiza
 ### ImportFixedIncome (`/import/fixed-income`)
 Wizard 3 pasos: (1) subir archivo + config, (2) preview del diff con tabla paginada, (3) resultado.
 Soporta cross-custodio, mapeo manual de instrumentos.
+Al confirmar, los saldos en USD y el total del mes quedan consistentes con los saldos en BRL importados.
 **API:** `/api/import/fixed-income/*`
 
 ### ImportProventos (`/import/proventos`)
@@ -642,7 +646,7 @@ Proyección determinística del portfolio a futuro. Layout dos columnas (md+): p
 **API:** `GET /api/simulation`
 
 ### Gastos (`/gastos`)
-Módulo de gastos con pestañas por `?tab=`: **Resumen** (KPIs, barras apiladas categoría × mes, tabla, filtros entidad/país/moneda, cobertura de extractos), **Movimientos** (filtros, edición inline, edición masiva, crear regla), **Revisar** (cola por motivo, pares, vínculos con Inversiones y auditoría), **Importar** (wizard con checks de validación) y **Configuración** (cuentas). Ítem "Gastos" en el Sidebar. **API:** `/api/expenses/*`. Detalle en `CONTEXT-expenses.md` §11.
+Módulo de gastos con pestañas por `?tab=`: **Resumen** (KPIs del período filtrado: gasto total, ingresos, ahorro = ingresos − gasto; barras apiladas país × mes y categoría × mes, tabla, filtros entidad/país/moneda, cobertura de extractos), **Movimientos** (filtros, edición inline, edición masiva, crear regla; si ya hay una regla parecida sugiere ampliarla y advierte conflictos), **Revisar** (cola por motivo, pares, vínculos con Inversiones y auditoría), **Importar** (wizard con checks de validación + solapas Pendientes —extractos mensuales que faltan por cuenta desde su fecha de alta— e Historial) y **Configuración** (cuentas; reglas con botón "Limpiar reglas similares" que propone unificar reglas redundantes; cada regla del grupo tiene un checkbox, todas marcadas por defecto, para excluir las que no correspondan; se necesitan ≥2). Ítem "Gastos" en el Sidebar. **API:** `/api/expenses/*`. Detalle en `CONTEXT-expenses.md` §11.
 
 ---
 
@@ -699,6 +703,8 @@ Módulo de gastos con pestañas por `?tab=`: **Resumen** (KPIs, barras apiladas 
 - Calcula y persiste `gain` y `gain_pct` en `MonthlyPosition` para acciones/FIIs con Modified Dietz usando trades del mes y balance del mes anterior.
 - `recalculate_equity_positions(instrument_id, from_date, db)` crea la fila de `MonthlyPosition` que falte para **cada mes** entre `from_date` y el mes actual (no solo el primero) antes de recalcular. Así una compra/venta (nueva o con fecha vieja) siempre genera posición hasta el mes en curso, sin depender de rolar los meses manualmente en Positions (`ensure-month`/`copy-previous-month`). Ver sección "Recálculo de posiciones desde operaciones" más abajo.
 - Si una fila queda sin `unit_price` (mes recién creado), busca el precio en Yahoo Finance: cierre de fin de mes para meses cerrados, precio del día para el mes en curso. Con eso calcula `balance_brl`/`balance_usd`, y para instrumentos USD persiste el `usd_rate` usado (de `quotes`, mensual) en la fila.
+- `_fetch_month_end_price` descarta filas con `Close = NaN` (Yahoo las devuelve para el día en curso antes del cierre) y usa el último cierre válido; sin esto una operación cargada en horario de mercado quedaba sin precio ni saldo y no aparecía en Posiciones (que exige `balance > 0`).
+- Si tras aplicar las operaciones del mes `quantity == 0` (venta total) fuerza `balance_brl = 0` y `balance_usd = 0`, tenga o no `unit_price`. Antes el `balance_usd` de un instrumento BRL quedaba con el valor previo y inflaba el total en USD.
 
 ### `services/importer.py`
 - Importa el Excel genérico (Inversiones.xlsx) con 6 hojas
@@ -765,7 +771,7 @@ El cliente Axios inyecta `X-Env: demo` si `localStorage.app_env === "demo"`.
 - [x] Histórico matriz mensual/anual: instrumento × período, filtros instrumento/custodio/tipo/mercado, BRL/USD toggle, export CSV client-side
 - [x] Resumen anual: tabla + gráfico apilado
 - [x] Proventos: tabla histórica (año actual desde provento_items + forecast), gráfico barras apiladas (Pagado + Previsto), grilla editable, previsión
-- [x] Importador Fixed Income (renta fija): wizard 3 pasos, diff preview, cross-custodio, mapeo manual
+- [x] Importador Fixed Income (renta fija): wizard 3 pasos, diff preview, cross-custodio, mapeo manual, recálculo de USD y total del mes al confirmar
 - [x] Importador Proventos: wizard 3 pasos, deduplicación, mapeo manual
 - [x] CRUD transacciones con recálculo automático de posiciones mensuales
 - [x] Catálogo de instrumentos editable
@@ -784,18 +790,21 @@ El cliente Axios inyecta `X-Env: demo` si `localStorage.app_env === "demo"`.
 - [x] Sincronización automática de pre-cálculos del PortfolioSnapshot al editar históricos (snapshot_sync)
 - [x] Ticker de renta variable en dashboard (yfinance, cache 5 min, animación marquee, hover pause)
 - [x] Rescate total de instrumento (ícono en tabla de posiciones para renta fija)
+- [x] Alta de operación (acción/FII) o transacción (resto) desde la tabla de Posiciones: botón + por fila que abre el modal correspondiente con el instrumento fijo; formulario de transacciones extraído a `TransactionFormModal`
 - [x] Creación manual de instrumento con saldo inicial opcional (modal en Settings → Catálogo)
 - [x] Grilla pagado: celdas previstas en ámbar (*), totales de columna/fila incluyen previstos no pagados, edición pre-popula valor previsto
-- [x] Análisis de Patrimonio (/annual): vista anual + mensual con lógica híbrida Transaction/AnnualSummary, gráficos Recharts (barras agrupadas + líneas), indicador de fuente de dato (⚡/📋), tooltip mensual con aportes netos acumulados (net_flow_acum calculado con reduce)
+- [x] Análisis de Patrimonio (/annual): vista anual + mensual con lógica híbrida Transaction/AnnualSummary, gráficos Recharts (barras agrupadas + líneas), indicador de fuente de dato (⚡/📋), tooltip mensual con aportes netos acumulados (net_flow_acum calculado con reduce) y movimientos del mes sumarizados por instrumento (neto firmado)
 - [x] Mejoras CRUD Transacciones: filtros por custodio/mes-año/tipo/instrumento, edición de transacciones (modal pre-cargado, instrumento estático), combobox de instrumento reutilizable (InstrumentCombobox), label sidebar /annual → "Análisis de Patrimonio"
 - [x] Monto por moneda en transacciones: formulario solicita monto en moneda nativa del instrumento (BRL/USD), calcula segundo monto con cotización del mes (GET /api/quotes/lookup), input manual si no hay cotización, checkbox para override, modo edición arranca con override=true
 - [x] Distribución con porcentajes y gráfico por localización: DonutChart muestra % en tooltip y leyenda; backend agrega by_location; Dashboard agrega tercer donut "Por Localización" (esmeralda=brasil, índigo=exterior)
 - [x] Edición inline de unit_price en Posiciones: celda P. Unit. clickeable para accion/fii; PATCH /api/positions/{mp_id}/unit-price recalcula balances en cascada con fallback usd_rate; sincroniza PortfolioSnapshot del mes afectado
 - [x] Proventos en moneda del instrumento: grillas Pagado y Previsión cargan/muestran USD para instrumentos USD; backend guarda `amount_native` + BRL convertido con cotización del mes; migración automática `_migrate_provento_native_amounts`
 - [x] Edición inline de avg_price (precio medio) en Posiciones para accion/fii; `recalculate_equity_positions` ya NO pisa avg_price (flag `RECALCULATE_AVG_PRICE = False` en equity_recalculate.py), solo recalcula quantity/balances. El precio medio de operaciones (summary) sigue calculándose desde las MonthlyPosition.
+- [x] Fix recálculo de operaciones: ITUB4 no aparecía en Posiciones (Yahoo devolvía `Close=NaN` para hoy) y FIIs/acciones vendidos por completo conservaban `balance_usd` (VILG12, PATL11, BHIA3). Tests en `backend/tests/test_equity_recalculate_price.py` y `test_equity_recalculate_zero_usd.py`
 - [x] Operaciones USD: precio en USD, cotización mensual auto-detectada desde tabla quotes (con override manual), amount_brl = qty × price_usd × rate, avg_price en USD, display dual USD/BRL en formulario y card resumen
 
 ---
+- [x] Unificación de reglas de gastos: al clasificar sugiere ampliar una regla existente (`/rules/suggest`, `extend_rule_id`) y en Configuración → Reglas detecta grupos redundantes y los reemplaza por una sola (`/rules/similar-groups`, `/rules/unify`, patrón con alternativas si no hay fragmento común claro), con advertencia de conflictos (`preview.conflicts`) — `services/rule_suggest.py`
 - [x] Módulo de Gastos: importación de extractos AR/BR (6 parsers CSV/PDF con validación de saldos), clasificación por reglas, conciliación (transferencias propias, pagos de tarjeta, aportes/rescates y proventos de Inversiones), resumen por categoría/mes/entidad, auditoría de inversiones — ver `CONTEXT-expenses.md`
 
 ## 10. Features Pendientes
@@ -863,6 +872,12 @@ para esa celda (importados + manuales) y crea uno nuevo con `source="MANUAL"`. E
 Mismo instrumento en 2 custodios → 2 `MonthlyPosition` con `custodian_override` diferente.
 Queries de balance deben sumar ambas filas. El campo `custodian_override` es `NULL` para instrumentos
 sin duplicado cross-custodio.
+
+**Ticker repetido en instrumentos distintos (uno por custodio):** el importador (`_find_instrument`) elige el instrumento
+cuyo `custodian` coincide con el de la fila del Excel (prefiere no cerrados). Si el ticker tiene instrumentos propios en
+otros custodios (`_effective_override`), la fila actualiza la posición principal de ese instrumento
+(`custodian_override` NULL) en vez de crear una auxiliar duplicada. El override solo se usa cuando un mismo instrumento
+concentra varios custodios. El aviso "aparece en N custodios" sale una vez por código. Test: `tests/test_fixed_income_same_ticker.py`.
 
 ### Sort "default" en posiciones
 `GET /api/positions?sort=default` → ORDER BY: location CASE (brasil=0, exterior=1), type CASE (TYPE_ORDER), name.

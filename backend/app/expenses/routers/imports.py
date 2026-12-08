@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.expenses.db import get_exp_db
 from app.expenses.models import ExpImportBatch
-from app.expenses.services import importer
+from app.expenses.services import importer, pending
 from app.expenses.services.importer import ImportError_, batch_detail
 
 router = APIRouter(prefix="/api/expenses/imports", tags=["expenses"])
@@ -57,6 +57,11 @@ def delete_import(batch_id: int, db: Session = Depends(get_exp_db)):
         return importer.delete_batch(db, batch_id)
     except ImportError_ as e:
         _raise(e)
+
+
+@router.get("/pending")
+def pending_imports(db: Session = Depends(get_exp_db)):
+    return pending.pending_statements(db, date.today())
 
 
 @router.get("")

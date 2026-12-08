@@ -1,11 +1,11 @@
 from pydantic import BaseModel
 from typing import Optional
-from datetime import date, datetime
+from datetime import date as Date, datetime
 
 
 class TransactionCreate(BaseModel):
     instrument_id: int
-    date: date
+    date: Date
     type: str  # aplicacion, rescate, provento, outro
     amount_brl: Optional[float] = None
     amount_usd: Optional[float] = None
@@ -13,7 +13,7 @@ class TransactionCreate(BaseModel):
 
 
 class TransactionUpdate(BaseModel):
-    date: Optional[date] = None
+    date: Optional[Date] = None
     type: Optional[str] = None
     amount_brl: Optional[float] = None
     amount_usd: Optional[float] = None

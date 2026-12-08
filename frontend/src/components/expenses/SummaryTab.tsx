@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
@@ -9,7 +10,7 @@ import { categoryColor, fmtMoney, monthLabel } from '../../utils/expenses';
 
 export default function SummaryTab() {
   const [entities, setEntities] = useState<ExpEntity[]>([]);
-  const [filters, setFilters] = useState({ from: '', to: '', entity: '', country: '', currency: 'BRL' });
+  const [filters, setFilters] = useState(() => ({ from: `${new Date().getFullYear()}-01`, to: new Date().toISOString().slice(0, 7), entity: '', country: '', currency: 'BRL' }));
   const [data, setData] = useState<Summary | null>(null);
   const [nativeCur, setNativeCur] = useState('');
   const [loading, setLoading] = useState(true);
@@ -36,20 +37,30 @@ export default function SummaryTab() {
     months.forEach(m => Object.entries(m.by_category).forEach(([k, v]) => { tot[k] = (tot[k] ?? 0) + v; }));
     return Object.keys(tot).sort((a, b) => tot[b] - tot[a]);
   }, [months]);
-  const chartData = months.map(m => ({ month: monthLabel(m.month), ...m.by_category }));
-  // Mes de referencia de los KPIs: el último mes con extracto de TODAS las cuentas que tienen datos
-  // (si no, un mes con una cuenta sin importar parecería un mes de poco gasto).
-  const ref = useMemo(() => {
-    const cov = (data?.coverage ?? []).filter(c => c.months.length > 0);
-    const full = months.filter(m => cov.every(c => c.months.includes(m.month)));
-    return full.length ? full[full.length - 1] : months[months.length - 1];
-  }, [months, data]);
-  const last = ref;
-  const refIdx = ref ? months.findIndex(m => m.month === ref.month) : -1;
-  const partial = !!ref && refIdx !== months.length - 1;
-  const lastSix = months.slice(Math.max(0, refIdx - 5), refIdx + 1);
-  const avg6 = lastSix.length ? lastSix.reduce((s, m) => s + m.expenses, 0) / lastSix.length : 0;
+  const countryData = months.map(m => ({ month: monthLabel(m.month), BR: m.by_country?.BR ?? 0, AR: m.by_country?.AR ?? 0 }));
+  // KPIs: totales del período filtrado (suma de todos los meses que devuelve el resumen).
+  const totals = useMemo(() => {
+    const sum = (k: 'expenses' | 'income' | 'proventos' | 'income_pending') => months.reduce((acc, m) => acc + (m[k] ?? 0), 0);
+    const expenses = sum('expenses'), income = sum('income');
+    return { expenses, income, proventos: sum('proventos'), pending: sum('income_pending'), savings: income - expenses };
+  }, [months]);
+  const range = months.length ? `${monthLabel(months[0].month)} – ${monthLabel(months[months.length - 1].month)}` : undefined;
   const money = (v: number | null | undefined) => fmtMoney(v, cur);
+  // Enlace a Movimientos con los filtros del Resumen; `month` acota a un mes y `category` a una categoría (vacío = todas).
+  const drillLink = (month?: string, category?: string) => {
+    const lastDay = (ym: string) => `${ym}-${String(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0).getDate()).padStart(2, '0')}`;
+    const q = new URLSearchParams({ tab: 'movimientos', expense: '1' });
+    const from = month ?? (filters.from || '');
+    const to = month ? lastDay(month) : (filters.to ? lastDay(filters.to) : '');
+    if (from) q.set('from', month ? `${month}-01` : `${from}-01`);
+    if (to) q.set('to', to);
+    if (filters.entity) q.set('entity', filters.entity);
+    if (filters.country) q.set('country', filters.country);
+    if (category) q.set('expense_category', category);
+    q.set('currency', filters.currency === 'native' ? 'native' : filters.currency);
+    if (filters.currency === 'native' && nativeCur) q.set('tx_currency', nativeCur);
+    return `/gastos?${q.toString()}`;
+  };
   const set = (k: string, v: string) => setFilters(f => ({ ...f, [k]: v }));
 
   return (
@@ -85,12 +96,11 @@ export default function SummaryTab() {
 
       {error && <div className="card text-rose-500 text-sm">{error}</div>}
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <KpiCard loading={loading} title={`Gasto ${last ? monthLabel(last.month) : ''}`} value={money(last?.expenses)}
-          subtitle={partial ? 'último mes con todos los extractos' : undefined} />
-        <KpiCard loading={loading} title="Promedio 6 meses" value={money(avg6)} />
-        <KpiCard loading={loading} title="Ingresos" value={money(last?.income)} subtitle={[last?.proventos ? `+ proventos ${money(last.proventos)}` : '', last?.income_pending ? `${money(last.income_pending)} de entradas sin clasificar (no incluidas)` : ''].filter(Boolean).join(' · ') || undefined} />
-        <KpiCard loading={loading} title="Ahorro" value={money(last?.savings)} />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard loading={loading} title="Gasto total" value={money(totals.expenses)} subtitle={range} />
+        <KpiCard loading={loading} title="Ingresos" value={money(totals.income)}
+          subtitle={[totals.proventos ? `+ proventos ${money(totals.proventos)}` : '', totals.pending ? `${money(totals.pending)} de entradas sin clasificar (no incluidas)` : ''].filter(Boolean).join(' · ') || undefined} />
+        <KpiCard loading={loading} title="Ahorro" value={money(totals.savings)} subtitle="ingresos − gasto" />
         <KpiCard loading={loading} title="Pendiente de revisar" value={`${data?.pending_review_pct ?? 0}%`} subtitle="de los movimientos" />
       </div>
 
@@ -99,26 +109,22 @@ export default function SummaryTab() {
       )}
 
       <div className="card">
-        <h2 className="text-sm font-semibold mb-3">Gasto por categoría y mes</h2>
+        <h2 className="text-sm font-semibold mb-3">Gasto por país y mes</h2>
         {months.length === 0 && !loading ? (
-          <p className="text-sm text-slate-400 py-8 text-center">Sin datos para el filtro elegido. Importá un extracto en la pestaña Importar.</p>
+          <p className="text-sm text-slate-400 py-8 text-center">Sin datos para el filtro elegido.</p>
         ) : (
-          <ResponsiveContainer width="100%" height={320}>
-            <BarChart data={chartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={countryData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#9ca3af' }} />
               <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} width={70}
                 tickFormatter={(v: number) => (v >= 1e3 ? `${(v / 1e3).toFixed(0)}k` : String(v))} />
               <Tooltip formatter={(v, n) => [money(Number(v)), String(n)]} contentStyle={{ borderRadius: 8, fontSize: 12 }} />
               <Legend iconSize={10} formatter={v => <span style={{ fontSize: 12, color: '#6b7280' }}>{v}</span>} />
-              {categories.map(c => <Bar key={c} dataKey={c} stackId="a" fill={categoryColor(c, categories)} isAnimationActive={false} />)}
+              <Bar dataKey="BR" name="Brasil" stackId="c" fill="#16a34a" isAnimationActive={false} />
+              <Bar dataKey="AR" name="Argentina" stackId="c" fill="#38bdf8" isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
-        )}
-        {categories.includes('Tarjeta sin detalle') && (
-          <p className="text-xs text-slate-400 mt-2">
-            "Tarjeta sin detalle" = pagos de tarjetas sin fatura importada: es un gasto estimado, sin categoría.
-          </p>
         )}
       </div>
 
@@ -127,7 +133,7 @@ export default function SummaryTab() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 dark:bg-gray-800">
               <tr>
-                <th className="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Categoría</th>
+                <th className="sticky left-0 z-10 bg-gray-50 dark:bg-gray-800 px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Categoría</th>
                 {months.map(m => <th key={m.month} className="px-3 py-3 text-right text-xs font-semibold text-gray-500 uppercase whitespace-nowrap">{monthLabel(m.month)}</th>)}
                 <th className="px-3 py-3 text-right text-xs font-semibold text-gray-500 uppercase">Total</th>
               </tr>
@@ -135,19 +141,25 @@ export default function SummaryTab() {
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {categories.map(c => (
                 <tr key={c}>
-                  <td className="px-3 py-2 whitespace-nowrap"><span className="inline-block w-2.5 h-2.5 rounded-full mr-2" style={{ background: categoryColor(c, categories) }} />{c}</td>
-                  {months.map(m => <td key={m.month} className="px-3 py-2 text-right font-mono">{m.by_category[c] ? money(m.by_category[c]) : '—'}</td>)}
-                  <td className="px-3 py-2 text-right font-mono font-semibold">{money(months.reduce((s, m) => s + (m.by_category[c] ?? 0), 0))}</td>
+                  <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-2 whitespace-nowrap"><span className="inline-block w-2.5 h-2.5 rounded-full mr-2" style={{ background: categoryColor(c, categories) }} />{c}</td>
+                  {months.map(m => <td key={m.month} className="px-3 py-2 text-right font-mono"><Link to={drillLink(m.month, c)} className="hover:underline hover:text-indigo-500">{m.by_category[c] ? money(m.by_category[c]) : '—'}</Link></td>)}
+                  <td className="px-3 py-2 text-right font-mono font-semibold"><Link to={drillLink(undefined, c)} className="hover:underline hover:text-indigo-500">{money(months.reduce((s, m) => s + (m.by_category[c] ?? 0), 0))}</Link></td>
                 </tr>
               ))}
               <tr className="font-semibold bg-gray-50 dark:bg-gray-800/50">
-                <td className="px-3 py-2">Total gasto</td>
-                {months.map(m => <td key={m.month} className="px-3 py-2 text-right font-mono">{money(m.expenses)}</td>)}
-                <td className="px-3 py-2 text-right font-mono">{money(months.reduce((s, m) => s + m.expenses, 0))}</td>
+                <td className="sticky left-0 z-10 bg-gray-50 dark:bg-gray-800 px-3 py-2">Total gasto</td>
+                {months.map(m => <td key={m.month} className="px-3 py-2 text-right font-mono"><Link to={drillLink(m.month)} className="hover:underline hover:text-indigo-500">{money(m.expenses)}</Link></td>)}
+                <td className="px-3 py-2 text-right font-mono"><Link to={drillLink()} className="hover:underline hover:text-indigo-500">{money(months.reduce((s, m) => s + m.expenses, 0))}</Link></td>
               </tr>
             </tbody>
           </table>
         </div>
+      )}
+
+      {categories.includes('Tarjeta sin detalle') && (
+        <p className="text-xs text-slate-400">
+          "Tarjeta sin detalle" = pagos de tarjetas sin fatura importada: es un gasto estimado, sin categoría.
+        </p>
       )}
 
       <InstallmentsBlock />

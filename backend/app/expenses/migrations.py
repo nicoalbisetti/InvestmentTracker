@@ -8,8 +8,11 @@ ADDED_COLUMNS = {
     "exp_rules": [("set_needs_review", "BOOLEAN NOT NULL DEFAULT 0"), ("set_counterparty_account_id", "INTEGER"),
                   ("set_exclude_from_audit", "BOOLEAN NOT NULL DEFAULT 0")],
     "exp_transactions": [("counterparty_account_id", "INTEGER"), ("exclude_from_audit", "BOOLEAN NOT NULL DEFAULT 0")],
-    "exp_accounts": [("itemizes_investments", "BOOLEAN NOT NULL DEFAULT 0")],
+    "exp_accounts": [("itemizes_investments", "BOOLEAN NOT NULL DEFAULT 0"), ("opened_on", "DATE")],
 }
+
+# Valor inicial de las columnas nuevas para las filas que ya existían (sólo se aplica al crear la columna)
+BACKFILL = {("exp_accounts", "opened_on"): "'2026-01-01'"}
 
 
 def run_migrations(eng):
@@ -23,4 +26,6 @@ def run_migrations(eng):
             for name, ddl in cols:
                 if name not in have:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+                    if (table, name) in BACKFILL:
+                        conn.execute(text(f"UPDATE {table} SET {name} = {BACKFILL[(table, name)]}"))
         conn.commit()

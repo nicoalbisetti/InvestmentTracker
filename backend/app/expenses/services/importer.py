@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.expenses.models import ExpAccount, ExpImportBatch, ExpLink, ExpTransaction
 from app.expenses.models.fx_rate import PAIR_USDARS, PAIR_USDBRL
 from app.expenses.parsers import NeedsDueDate, detect_parser
+from app.expenses.parsers._pdf import is_encrypted, unwrap_pdf
 from app.expenses.parsers.base import ParseError
 from app.expenses.services import fx, linking
 from app.expenses.services.classifier import Classifier
@@ -38,9 +39,13 @@ def _json_safe(v):
 
 def create_preview(db: Session, data: bytes, filename: str, account_id: Optional[int] = None,
                    due_date: Optional[date] = None, fetch=None) -> dict:
+    data = unwrap_pdf(data)  # PDF dentro de un adjunto MIME (descargas del banco)
     # los PDF se detectan por contenido (necesitan el archivo completo); los CSV, por su cabecera
     parser = detect_parser(filename, data if data[:5] == b"%PDF-" else data[:4096])
     if parser is None:
+        if data[:5] == b"%PDF-" and is_encrypted(data):
+            raise ImportError_(422, "El PDF está protegido con clave: definí la variable de entorno INTER_PDF_PASSWORD "
+                                    "en el entorno del backend (y reinicialo), o la clave es incorrecta")
         raise ImportError_(422, "Formato no reconocido")
 
     # El parser lee desde disco; el nombre original no se persiste (puede contener nº de cuenta).
@@ -123,6 +128,9 @@ def _parse_with_name(parser, tmp_path: str, filename: str):
     m = re.search(r"Fatura(\d{4})-(\d{2})-(\d{2})", filename, re.I)
     if parser.key == "xp_card_csv" and m:
         return parser.parse(tmp_path, due_date=_d(int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    m = re.search(r"(20\d{2})[-_](\d{2})", filename)
+    if parser.key == "mercadopago_card_pdf" and m:   # el resumen no trae el año: el nombre lleva el mes de cierre
+        return parser.parse(tmp_path, year=int(m.group(1)))
     return parser.parse(tmp_path)
 
 

@@ -17,8 +17,16 @@ export default function MerchantGroups({ onChanged }: { onChanged: () => void })
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => { getMerchantGroups(100).then(setGroups).catch(() => setMsg('No se pudieron cargar los comercios')); }, []);
-  useEffect(() => { load(); getCategories().then(setCats).catch(() => {}); getEntities().then(setEnts).catch(() => {}); }, [load]);
+  const [filters, setFilters] = useState({ q: '', sign: '', country: '' });
+  const [debounced, setDebounced] = useState('');
+  useEffect(() => { const t = setTimeout(() => setDebounced(filters.q), 300); return () => clearTimeout(t); }, [filters.q]);
+
+  const load = useCallback(() => {
+    getMerchantGroups(100, { q: debounced, sign: filters.sign, country: filters.country }).then(setGroups).catch(() => setMsg('No se pudieron cargar los comercios'));
+  }, [debounced, filters.sign, filters.country]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { getCategories().then(setCats).catch(() => {}); getEntities().then(setEnts).catch(() => {}); }, []);
+  const filtering = filters.q !== '' || filters.sign !== '' || filters.country !== '';
 
   const get = (g: MerchantGroup): Choice =>
     choice[groupId(g)] ?? { kind: g.sign === 'negative' ? 'expense' : 'income', category_id: '', entity_id: '', selected: false };
@@ -55,7 +63,19 @@ export default function MerchantGroups({ onChanged }: { onChanged: () => void })
         <button className="btn-secondary text-xs py-1" onClick={reapply}>Reaplicar reglas a pendientes</button>
         {msg && <span className="text-xs text-emerald-600">{msg}</span>}
       </div>
-      {groups.length === 0 ? <p className="text-sm text-slate-400">No quedan comercios sin clasificar.</p> : (
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="w-64"><input className="input text-xs py-1" placeholder="Filtrar por comercio o descripción…" value={filters.q}
+          onChange={e => setFilters(f => ({ ...f, q: e.target.value }))} /></div>
+        <div className="w-44"><select className="input text-xs py-1" value={filters.sign} onChange={e => setFilters(f => ({ ...f, sign: e.target.value }))}>
+          <option value="">Entradas y salidas</option><option value="negative">Sólo salidas (−)</option><option value="positive">Sólo entradas (＋)</option></select></div>
+        <div className="w-40"><select className="input text-xs py-1" value={filters.country} onChange={e => setFilters(f => ({ ...f, country: e.target.value }))}>
+          <option value="">Todos los países</option><option value="AR">Argentina</option><option value="BR">Brasil</option></select></div>
+        {filtering && <button className="btn-secondary text-xs py-1" onClick={() => setFilters({ q: '', sign: '', country: '' })}>Limpiar</button>}
+        <span className="text-xs text-slate-400">
+          {groups.length} comercio(s){groups.length >= 100 ? ' (se muestran los 100 de mayor monto: afiná el filtro)' : ''}
+        </span>
+      </div>
+      {groups.length === 0 ? <p className="text-sm text-slate-400">{filtering ? 'Ningún comercio coincide con el filtro.' : 'No quedan comercios sin clasificar.'}</p> : (
         <div className="max-h-96 overflow-auto border border-slate-100 dark:border-slate-800 rounded-lg">
           <table className="w-full text-xs">
             <thead className="bg-gray-50 dark:bg-gray-800 sticky top-0">
@@ -72,7 +92,9 @@ export default function MerchantGroups({ onChanged }: { onChanged: () => void })
                       <span className="text-[10px] text-gray-400">{g.countries.join('/')} · {g.first.slice(0, 7)}→{g.last.slice(0, 7)}</span>
                     </td>
                     <td className="px-2 py-1 text-right">{g.count}</td>
-                    <td className="px-2 py-1 font-mono text-right whitespace-nowrap">{fmtMoney(g.total_brl)}</td>
+                    <td className="px-2 py-1 font-mono text-right whitespace-nowrap" title={`≈ ${fmtMoney(g.total_brl)} (equivalente en BRL)`}>
+                      {Object.entries(g.totals).map(([cur, v]) => <div key={cur}>{fmtMoney(v, cur, cur === 'USD' || cur === 'EUR' ? 2 : 0)}</div>)}
+                    </td>
                     <td className="px-2 py-1"><select className="input text-xs py-0.5" value={c.kind} onChange={e => set(g, { kind: e.target.value, selected: true })}>
                       {Object.entries(KIND_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
                     <td className="px-2 py-1"><Combobox options={catOptions} value={c.category_id} placeholder="—" className="min-w-[160px]"

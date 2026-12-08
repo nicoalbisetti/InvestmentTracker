@@ -25,13 +25,15 @@ interface Props {
   onSubmit: (data: EquityTradeCreate | EquityTradeUpdate) => Promise<void>;
   submitLabel?: string;
   isEdit?: boolean;
+  /** Alta con el instrumento de `initialValues` fijo (no se puede cambiar). */
+  lockInstrument?: boolean;
 }
 
 function parseBR(val: string): number {
   return parseFloat(val.replace(/\./g, '').replace(',', '.'));
 }
 
-export default function EquityTradeForm({ initialValues, onSubmit, submitLabel = 'Registrar Operación', isEdit = false }: Props) {
+export default function EquityTradeForm({ initialValues, onSubmit, submitLabel = 'Registrar Operación', isEdit = false, lockInstrument = false }: Props) {
   const today = new Date().toISOString().split('T')[0];
 
   const [instrumentSearch, setInstrumentSearch] = useState(
@@ -168,7 +170,15 @@ export default function EquityTradeForm({ initialValues, onSubmit, submitLabel =
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {/* Instrumento */}
-      {!isEdit && (
+      {!isEdit && lockInstrument && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Instrumento</label>
+          <div className="input w-full bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed">
+            {instrumentSearch}
+          </div>
+        </div>
+      )}
+      {!isEdit && !lockInstrument && (
         <div className="relative" ref={dropdownRef}>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Instrumento</label>
           <input

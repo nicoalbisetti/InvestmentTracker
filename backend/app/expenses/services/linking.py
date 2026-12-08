@@ -189,12 +189,22 @@ def link_statements(db: Session) -> int:
     n = 0
     for tx in payer_card_payments(db):
         brands = _brands(tx.description_raw)
-        cands = [b for cid in cards.get(tx.account_id, []) for b in batches.get(cid, [])
+        own = {cid for cid in cards.get(tx.account_id, [])}
+        cands = [(b, False) for cid in own for b in batches.get(cid, [])
                  if not brands or brands & _brands(f"{accounts[cid].name} {accounts[cid].institution}")]
+        if brands:
+            # una tarjeta puede pagarse desde varias cuentas (sólo se configura una): un pago de otra cuenta se vincula
+            # únicamente si nombra la marca de la tarjeta y coincide el importe exacto (mismo país y moneda)
+            payer = accounts[tx.account_id]
+            cands += [(b, True) for cid, c in accounts.items()
+                      if c.kind == "credit_card" and cid not in own and c.country == payer.country and c.currency == tx.currency
+                      and brands & _brands(f"{c.name} {c.institution}") for b in batches.get(cid, [])]
         best, best_exact = None, False
-        for b in cands:
+        for b, strict in cands:
             diff = (tx.date - b.statement_due_date).days
             exact = _statement_total(b, tx.currency) == round(-tx.amount, 2)
+            if strict and not exact:
+                continue
             lo, hi = STATEMENT_EXACT_WINDOW if exact else STATEMENT_COVER_WINDOW
             if not lo <= diff <= hi:
                 continue

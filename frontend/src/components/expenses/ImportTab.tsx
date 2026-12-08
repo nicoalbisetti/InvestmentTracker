@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  apiErrorDetail, Batch, confirmImport, deleteImport, ExpAccount, getAccounts, getCategories, getImports, uploadImport, ExpCategory,
+  apiErrorDetail, Batch, confirmImport, deleteImport, ExpAccount, getAccounts, getCategories, getImports, getPendingImports, PendingImports, uploadImport, ExpCategory,
 } from '../../api/expenses';
 import { fmtDate } from '../../utils/formatters';
-import { BATCH_STATUS_LABELS, fmtMoney, KIND_LABELS, PARSER_LABELS } from '../../utils/expenses';
+import { ACCOUNT_KIND_LABELS, BATCH_STATUS_LABELS, fmtMoney, KIND_LABELS, monthLabel, PARSER_LABELS } from '../../utils/expenses';
 
 interface Need { message: string; candidates?: { id: number; name: string }[]; needsDueDate?: boolean }
 
@@ -11,6 +11,9 @@ export default function ImportTab() {
   const [accounts, setAccounts] = useState<ExpAccount[]>([]);
   const [categories, setCategories] = useState<ExpCategory[]>([]);
   const [history, setHistory] = useState<Batch[]>([]);
+  const [pending, setPending] = useState<PendingImports | null>(null);
+  const [view, setView] = useState<'pendientes' | 'historial'>('pendientes');
+  const [showUpToDate, setShowUpToDate] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [accountId, setAccountId] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -22,7 +25,10 @@ export default function ImportTab() {
   const [ok, setOk] = useState('');
   const input = useRef<HTMLInputElement>(null);
 
-  const loadHistory = useCallback(() => { getImports().then(setHistory).catch(() => {}); }, []);
+  const loadHistory = useCallback(() => {
+    getImports().then(setHistory).catch(() => {});
+    getPendingImports().then(setPending).catch(() => {});
+  }, []);
   useEffect(() => {
     getAccounts().then(setAccounts).catch(() => {}); getCategories().then(setCategories).catch(() => {}); loadHistory();
   }, [loadHistory]);
@@ -64,6 +70,12 @@ export default function ImportTab() {
     await deleteImport(b.id); loadHistory();
   };
 
+  const uploadRef = useRef<HTMLDivElement>(null);
+  const importFor = (id: number) => {
+    setAccountId(String(id));
+    uploadRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const accName = (id: number) => accounts.find(a => a.id === id)?.name ?? `#${id}`;
   const catName = (id: number | null) => categories.find(c => c.id === id)?.name ?? '—';
   const failed = preview?.validation.some(c => !c.ok);
@@ -73,7 +85,7 @@ export default function ImportTab() {
       {accounts.length === 0 && (
         <div className="card text-sm text-amber-600">Primero creá una cuenta en la pestaña Configuración (con el formato de archivo que va a importar).</div>
       )}
-      <div className="card space-y-3">
+      <div ref={uploadRef} className="card space-y-3">
         <h2 className="text-sm font-semibold">1. Subir extracto</h2>
         <div className="flex flex-wrap gap-3 items-end">
           <input ref={input} type="file" accept=".csv,.pdf" className="text-sm"
@@ -151,8 +163,57 @@ export default function ImportTab() {
         </div>
       )}
 
+      <div className="flex gap-1 border-b border-slate-200 dark:border-slate-800">
+        {([['pendientes', `Pendientes${pending?.pending_statements ? ` (${pending.pending_statements})` : ''}`], ['historial', 'Historial']] as const).map(([id, label]) => (
+          <button key={id} onClick={() => setView(id)}
+            className={`px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors ${
+              view === id ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'pendientes' && pending && (() => {
+        const late = pending.accounts.filter(a => a.missing.length > 0);
+        const upToDate = pending.accounts.filter(a => a.missing.length === 0);
+        return (
+          <div className="space-y-3">
+            <p className="text-sm font-semibold">
+              {late.length === 0 ? 'No te falta ningún extracto' : `Te faltan ${pending.pending_statements} extractos en ${late.length} cuentas`}
+            </p>
+            {late.map(a => (
+              <div key={a.account_id} className="card flex items-center justify-between gap-3 border-rose-200 dark:border-rose-900">
+                <div className="text-sm">
+                  <b>{a.name}</b> <span className="text-slate-500">· {ACCOUNT_KIND_LABELS[a.kind] ?? a.kind}</span>
+                  <div className="text-rose-600">Faltan: {a.missing.map(monthLabel).join(' · ')}
+                    {a.last_period_end && <span className="text-slate-400"> (último: {fmtDate(a.last_period_end)})</span>}</div>
+                </div>
+                <button className="btn-primary" onClick={() => importFor(a.account_id)}>Importar</button>
+              </div>
+            ))}
+            {upToDate.length > 0 && (
+              <div className="text-sm">
+                <button className="text-emerald-600" onClick={() => setShowUpToDate(v => !v)}>
+                  {showUpToDate ? '▾' : '▸'} Al día ({upToDate.length})
+                </button>
+                {showUpToDate && (
+                  <ul className="mt-2 space-y-1">
+                    {upToDate.map(a => (
+                      <li key={a.account_id} className="flex items-center justify-between gap-3 text-slate-600 dark:text-slate-300">
+                        <span>{a.name} <span className="text-slate-400">· {monthLabel(a.current_month)} {a.current_month_imported ? 'importado' : 'abierto'}</span></span>
+                        <button className="text-xs text-indigo-600" onClick={() => importFor(a.account_id)}>Importar</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {view === 'historial' && (
       <div className="card p-0 overflow-x-auto">
-        <h2 className="text-sm font-semibold px-4 pt-4 pb-2">Historial de lotes</h2>
         <table className="w-full text-sm">
           <thead className="bg-gray-50 dark:bg-gray-800">
             <tr>{['#', 'Cuenta', 'Formato', 'Período', 'Nuevas', 'Duplicadas', 'Estado', ''].map(h => <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">{h}</th>)}</tr>
@@ -172,6 +233,7 @@ export default function ImportTab() {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }

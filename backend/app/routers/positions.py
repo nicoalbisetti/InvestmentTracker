@@ -11,6 +11,7 @@ from app.database import get_db
 from app.models.instrument import Instrument
 from app.models.monthly_position import MonthlyPosition
 from app.models.portfolio_snapshot import PortfolioSnapshot
+from app.models.quote import Quote
 from app.services.snapshot_sync import sync_snapshot_for_date, sync_all_snapshots, resync_portfolio_totals
 from app.services.return_calculator import compute_period_return, PRICE_TYPES
 
@@ -117,7 +118,7 @@ def _build_query(
         query = query.filter(latest.c.balance.isnot(None), latest.c.balance > 0)
 
     if custodian:
-        query = query.filter(Instrument.custodian.ilike(f"%{custodian}%"))
+        query = query.filter(func.lower(Instrument.custodian) == custodian.lower())
     if type:
         query = query.filter(Instrument.type == type)
     if currency:
@@ -193,7 +194,7 @@ def get_positions(
     elif status:
         totals_q = totals_q.filter(Instrument.status == status)
     if custodian:
-        totals_q = totals_q.filter(Instrument.custodian.ilike(f"%{custodian}%"))
+        totals_q = totals_q.filter(func.lower(Instrument.custodian) == custodian.lower())
     if type:
         totals_q = totals_q.filter(Instrument.type == type)
     if currency:
@@ -698,6 +699,12 @@ def update_usd_rate(
     if snap:
         old_rate = snap.usd_rate
         snap.usd_rate = usd_rate
+    # La cotización del mes también va a quotes: de ahí la leen transacciones, operaciones y proventos
+    quote = db.query(Quote).filter(Quote.date == target_date).first()
+    if quote:
+        quote.usd_brl = usd_rate
+    else:
+        db.add(Quote(date=target_date, usd_brl=usd_rate))
     db.flush()
     sync_snapshot_for_date(db, target_date)
     db.commit()
@@ -797,6 +804,20 @@ def recalculate_stats(db: Session = Depends(get_db)):
     # Apply to DB
     updated = 0
     instruments_map = {inst.id: inst for inst, _, _, _ in rows}
+
+    # Instruments that no longer hold a balance (closed, or active but at zero)
+    # must not keep their stale cached balance, % or ranks.
+    stale_query = db.query(Instrument).filter(
+        (Instrument.current_balance_brl.isnot(None) & (Instrument.current_balance_brl != 0))
+        | Instrument.portfolio_pct.isnot(None)
+    )
+    if instruments_map:
+        stale_query = stale_query.filter(Instrument.id.notin_(instruments_map))
+    for inst in stale_query.all():
+        inst.current_balance_brl = 0
+        inst.portfolio_pct = None
+        inst.rank_1m = inst.rank_3m = inst.rank_6m = inst.rank_12m = None
+
     for inst in instruments_map.values():
         s = stats.get(inst.id)
         if not s:

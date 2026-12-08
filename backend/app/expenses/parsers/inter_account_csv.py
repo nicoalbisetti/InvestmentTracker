@@ -1,4 +1,4 @@
-"""Cuenta corriente Inter (Brasil). Preámbulo + encabezado 'Data Lançamento;Descrição;Valor;Saldo'."""
+"""Cuenta corriente Inter (Brasil). Preámbulo + encabezado 'Data Lançamento;[Histórico;]Descrição;Valor;Saldo'."""
 import re
 from decimal import Decimal
 
@@ -18,6 +18,11 @@ def _counterparty(desc: str):
         return m.group(1).strip().strip('"') or None
     m = OWN_BANK_RE.search(desc)
     return m.group(1).strip() if m else None
+
+
+def _balance_breaks(rows: list[ParsedRow]) -> int:
+    """Pares consecutivos cuyo saldo no coincide con saldo anterior + importe."""
+    return sum(1 for a, b in zip(rows, rows[1:]) if abs(a.balance_after + b.amount - b.balance_after) > Decimal("0.005"))
 
 
 class InterAccountCsv:
@@ -41,6 +46,9 @@ class InterAccountCsv:
             if not (r.get("Data Lançamento") or "").strip():
                 continue
             desc = (r["Descrição"] or "").strip()
+            hist = (r.get("Histórico") or "").strip()  # exportaciones nuevas: el tipo viene en su propia columna
+            if hist and hist.lower() not in desc.lower():
+                desc = f"{desc} · {hist}" if desc else hist
             amount, balance = parse_money(r["Valor"]), parse_money(r["Saldo"])
             if amount is None or balance is None:
                 raise ParseError("Importe o saldo inválido")
@@ -49,10 +57,11 @@ class InterAccountCsv:
                 currency="BRL", counterparty=_counterparty(desc), balance_after=balance,
             ))
 
-        # El archivo viene en orden cronológico; no se asume: se valida en el orden dado.
-        breaks = sum(
-            1 for a, b in zip(rows, rows[1:]) if abs(a.balance_after + b.amount - b.balance_after) > Decimal("0.005")
-        )
+        # Según la exportación, el archivo viene en orden cronológico o del más nuevo al más viejo. Se elige el
+        # sentido que cierra los saldos y se normaliza a cronológico (también define el ordinal del dedup).
+        if _balance_breaks(rows) > _balance_breaks(rows[::-1]):
+            rows.reverse()
+        breaks = _balance_breaks(rows)
         checks = [
             Check("rows_found", bool(rows), f"{len(rows)} filas"),
             Check("running_balance", breaks == 0, f"{breaks} saltos de saldo"),

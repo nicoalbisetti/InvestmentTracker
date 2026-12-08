@@ -36,7 +36,8 @@ def test_parse_money_invalid(raw):
 def test_detect_each_fixture():
     for name, key in [("xp_account_sample.csv", "xp_account_csv"),
                       ("xp_card_sample_Fatura2026-03-20.csv", "xp_card_csv"),
-                      ("inter_account_sample.csv", "inter_account_csv")]:
+                      ("inter_account_sample.csv", "inter_account_csv"),
+                      ("bradesco_account_sample.csv", "bradesco_account_csv")]:
         p = detect_parser(name, (FIX / name).read_bytes()[:2048])
         assert p is not None and p.key == key
 
@@ -88,6 +89,32 @@ def test_inter_detects_broken_balance(tmp_path):
     f = tmp_path / "i.csv"; f.write_text(text)
     st = get_parser("inter_account_csv").parse(f)
     assert not st.checks_ok
+
+
+# --- bradesco ---
+def test_bradesco_sample():
+    st = get_parser("bradesco_account_csv").parse(FIX / "bradesco_account_sample.csv")
+    assert st.checks_ok, st.validation
+    assert len(st.rows) == 7
+    assert (st.period_start, st.period_end) == (date(2026, 1, 12), date(2026, 3, 27))
+    jscp, pix_out, pix_in, cuota = st.rows[:4]
+    assert jscp.description_raw == "PAG JUROS S/CAPITAL PRO*" and jscp.amount == D("1000.00")
+    assert pix_out.amount == D("-1040.00") and pix_in.amount == D("500.00")
+    assert cuota.amount == D("-499.00") and cuota.balance_after == D("1.00")
+    assert all(r.currency == "BRL" and r.counterparty is None and r.external_id is None for r in st.rows)
+    assert st.declared_totals["closing_balance"] == D("1001.00")
+    assert "000000-0" not in json.dumps([c.__dict__ for c in st.validation])  # sin nº de cuenta
+
+
+def test_bradesco_detects_broken_balance(tmp_path):
+    text = (FIX / "bradesco_account_sample.csv").read_text(encoding="utf-8-sig").replace(";2.001,00", ";2.002,00", 1)
+    f = tmp_path / "b.csv"; f.write_text(text, encoding="utf-8")
+    assert not get_parser("bradesco_account_csv").parse(f).checks_ok
+
+
+def test_bradesco_ignores_footer_and_periodic_section():
+    st = get_parser("bradesco_account_csv").parse(FIX / "bradesco_account_sample.csv")
+    assert not any("Total" in r.description_raw or "Lançamentos" in r.description_raw for r in st.rows)
 
 
 # --- xp cuenta ---

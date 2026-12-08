@@ -9,16 +9,35 @@ from app.expenses.models import ExpAccount, ExpRule, ExpTransaction
 from app.expenses.services.review import INTERNAL_MARKERS
 from app.expenses.models.transaction import KINDS
 from app.expenses.services import linking, rules as rules_svc
-from app.expenses.services.normalize import match_key
+from app.expenses.services.normalize import match_key, strip_accents
 
 
-def pending_groups(db: Session, limit: int = 200) -> list[dict]:
-    """Filas sin clasificar (default, no manuales) agrupadas por comercio normalizado y signo."""
+def _totals_by_currency(txs: list[ExpTransaction]) -> dict[str, float]:
+    """Suma de importes absolutos en la moneda original de cada fila ({"ARS": 1234.5, "USD": 3.2})."""
+    totals: dict[str, float] = defaultdict(float)
+    for t in txs:
+        totals[t.currency] += abs(t.amount)
+    return {cur: round(v, 2) for cur, v in sorted(totals.items())}
+
+
+def pending_groups(db: Session, limit: int = 200, q: Optional[str] = None, sign: Optional[str] = None,
+                   country: Optional[str] = None) -> list[dict]:
+    """Filas sin clasificar (default, no manuales) agrupadas por comercio normalizado y signo.
+
+    Filtros: `q` (texto sin acentos ni mayúsculas, en el comercio o la descripción), `sign` (positive|negative) y
+    `country` (AR|BR). Se aplican antes del límite, así que buscar encuentra comercios fuera del top."""
     countries = {a.id: a.country for a in db.query(ExpAccount)}
     groups: dict[tuple[str, bool], list[ExpTransaction]] = defaultdict(list)
-    q = db.query(ExpTransaction).filter(
+    query = db.query(ExpTransaction).filter(
         ExpTransaction.needs_review.is_(True), ExpTransaction.classification_source == "default")
-    for t in q:
+    needle = strip_accents(q).lower().strip() if q else ""
+    for t in query:
+        if sign and (t.amount > 0) != (sign == "positive"):
+            continue
+        if country and countries[t.account_id] != country:
+            continue
+        if needle and needle not in strip_accents(f"{t.merchant_normalized or ''} {t.description_raw}").lower():
+            continue
         key = match_key(t.merchant_normalized or t.description_raw)
         if key:
             groups[(key, t.amount > 0)].append(t)
@@ -28,6 +47,7 @@ def pending_groups(db: Session, limit: int = 200) -> list[dict]:
         out.append({
             "key": key, "sign": "positive" if positive else "negative", "merchant": display[:80], "count": len(txs),
             "total_brl": round(sum(abs(t.amount_brl or 0) for t in txs), 2),
+            "totals": _totals_by_currency(txs),
             "first": min(t.date for t in txs).isoformat(), "last": max(t.date for t in txs).isoformat(),
             "countries": sorted({countries[t.account_id] for t in txs}),
             "sample": [t.description_raw[:90] for t in txs[:2]],

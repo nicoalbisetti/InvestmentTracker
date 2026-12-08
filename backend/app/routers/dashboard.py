@@ -6,6 +6,7 @@ from app.database import get_db
 from app.models.portfolio_snapshot import PortfolioSnapshot
 from app.models.monthly_position import MonthlyPosition
 from app.models.instrument import Instrument
+from app.models.quote import Quote
 from sqlalchemy import func as sqlfunc
 from app.models.provento import Provento
 from app.models.provento_item import ProvéntoItem
@@ -146,12 +147,19 @@ def get_evolution(
     )
     totals_by_date = {r.date: (r.total or 0) for r in rows}
 
+    # Cotización USD/BRL del mes: la del snapshot (es la que se aplicó a los saldos en USD; "Actualizar USD/BRL"
+    # la actualiza y la tabla quotes no). Si el snapshot no la tiene, la de quotes.
+    quote_rows = db.query(Quote.date, Quote.usd_brl).filter(Quote.date.in_(dates)).all()
+    rate_by_date = {r.date: r.usd_brl for r in quote_rows if r.usd_brl}
+    rate_by_date.update({s.date: s.usd_rate for s in snapshots if s.usd_rate})
+
     result = []
     for snap in snapshots:
         result.append({
             "date": snap.date.isoformat(),
             "value": totals_by_date.get(snap.date, 0),
             "change_pct": snap.monthly_change_pct,
+            "usd_rate": rate_by_date.get(snap.date),
         })
     return result
 

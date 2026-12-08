@@ -124,21 +124,51 @@ function MonthlyTooltip({ active, payload, label, transactions }: any) {
       )}
       {monthTxns.length > 0 && (
         <div className="mt-2 border-t border-gray-200 dark:border-gray-700 pt-2">
-          <p className="text-xs text-gray-500 mb-1">Movimientos:</p>
-          {monthTxns.map((t, i) => {
-            const isPositive = ['aplicacion', 'compra'].includes(t.type);
+          <p className="text-xs text-gray-500 mb-1">Por instrumento ({monthTxns.length} movimientos):</p>
+          {(() => {
+            // La API manda los rescates como importe positivo y las ventas de acciones como negativo; para el neto
+            // todo cuenta por su valor absoluto: aplicación/compra suman y rescate/venta restan.
+            const sign = (t: MonthlyTransaction) => (['aplicacion', 'compra'].includes(t.type) ? 1 : -1);
+            const abs = (t: MonthlyTransaction) => Math.abs(t.amount_brl ?? 0);
+            const inflow = monthTxns.filter(t => sign(t) === 1).reduce((a, t) => a + abs(t), 0);
+            const outflow = monthTxns.filter(t => sign(t) === -1).reduce((a, t) => a + abs(t), 0);
+            // agrupa por instrumento (neto firmado); el tooltip no puede scrollear, así que se muestran los mayores
+            const byInstrument = new Map<string, { net: number; count: number }>();
+            for (const t of monthTxns) {
+              const g = byInstrument.get(t.instrument_name) ?? { net: 0, count: 0 };
+              g.net += sign(t) * abs(t);
+              g.count += 1;
+              byInstrument.set(t.instrument_name, g);
+            }
+            const groups = [...byInstrument.entries()].sort((a, b) => Math.abs(b[1].net) - Math.abs(a[1].net));
+            const MAX = 8;
+            const top = groups.slice(0, MAX);
             return (
-              <p key={i} className="text-xs">
-                <span className={isPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
-                  {isPositive ? '+' : ''}{fmtBRL(t.amount_brl)}
-                </span>
-                {' '}
-                <span className="text-gray-500 dark:text-gray-500 italic text-[10px]">{t.type}</span>
-                {' '}
-                <span className="text-gray-600 dark:text-gray-400">{t.instrument_name}</span>
-              </p>
+              <>
+                <p className="text-xs mb-1">
+                  <span className="text-green-600 dark:text-green-400">Entradas +{fmtBRL(inflow)}</span>{' · '}
+                  <span className="text-red-600 dark:text-red-400">Salidas −{fmtBRL(outflow)}</span>{' = '}
+                  <span className="font-semibold">{inflow - outflow < 0 ? '−' : ''}{fmtBRL(Math.abs(inflow - outflow))}</span>
+                </p>
+                {top.map(([name, g]) => {
+                  const isPositive = g.net >= 0;
+                  return (
+                    <p key={name} className="text-xs">
+                      <span className={isPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
+                        {isPositive ? '+' : '−'}{fmtBRL(Math.abs(g.net))}
+                      </span>
+                      {' '}
+                      <span className="text-gray-600 dark:text-gray-400">{name}</span>
+                      {g.count > 1 && <span className="text-gray-500 text-[10px]"> ({g.count} mov.)</span>}
+                    </p>
+                  );
+                })}
+                {groups.length > MAX && (
+                  <p className="text-[10px] text-gray-500 mt-1">… y {groups.length - MAX} instrumentos más (ver en Transacciones)</p>
+                )}
+              </>
             );
-          })}
+          })()}
         </div>
       )}
     </div>

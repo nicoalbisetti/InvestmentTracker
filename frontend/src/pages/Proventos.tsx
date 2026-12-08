@@ -283,18 +283,19 @@ function PaidGrid() {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [typeFilter, setTypeFilter] = useState('');
+  const [locationFilter, setLocationFilter] = useState('');
   const [gridData, setGridData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<{ instId: number; month: number; value: string } | null>(null);
 
   const loadGrid = () => {
     setLoading(true);
-    client.get('/api/proventos/grid', { params: { year, type: typeFilter || undefined } })
+    client.get('/api/proventos/grid', { params: { year, type: typeFilter || undefined, location: locationFilter || undefined } })
       .then(r => setGridData(r.data))
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { loadGrid(); }, [year, typeFilter]);
+  useEffect(() => { loadGrid(); }, [year, typeFilter, locationFilter]);
 
   const saveCell = async (instId: number, month: number, value: string) => {
     const num = value === '' ? null : parseFloat(value.replace(',', '.'));
@@ -359,6 +360,15 @@ function PaidGrid() {
         >
           <option value="">Todos los tipos</option>
           {TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <select
+          className="input text-sm py-1 w-44"
+          value={locationFilter}
+          onChange={e => setLocationFilter(e.target.value)}
+        >
+          <option value="">Todas las ubicaciones</option>
+          <option value="brasil">🇧🇷 Brasil</option>
+          <option value="exterior">🌎 Exterior</option>
         </select>
         <span className="text-xs text-slate-400">{items.length} instrumentos</span>
         <span className="ml-auto text-xs text-slate-400 hidden lg:block">
@@ -493,6 +503,7 @@ function ForecastTable() {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [typeFilter, setTypeFilter] = useState('');
+  const [locationFilter, setLocationFilter] = useState('');
   const [forecastData, setForecastData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<{ instId: number; month: number; value: string } | null>(null);
@@ -500,12 +511,12 @@ function ForecastTable() {
 
   const loadForecast = () => {
     setLoading(true);
-    client.get('/api/proventos/forecast', { params: { year, type: typeFilter || undefined } })
+    client.get('/api/proventos/forecast', { params: { year, type: typeFilter || undefined, location: locationFilter || undefined } })
       .then(r => setForecastData(r.data))
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { loadForecast(); }, [year, typeFilter]);
+  useEffect(() => { loadForecast(); }, [year, typeFilter, locationFilter]);
 
   const saveCell = async (instId: number, month: number, value: string) => {
     const num = value === '' ? null : parseFloat(value.replace(',', '.'));
@@ -567,6 +578,15 @@ function ForecastTable() {
         >
           <option value="">Todos los tipos</option>
           {TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <select
+          className="input text-sm py-1 w-44"
+          value={locationFilter}
+          onChange={e => setLocationFilter(e.target.value)}
+        >
+          <option value="">Todas las ubicaciones</option>
+          <option value="brasil">🇧🇷 Brasil</option>
+          <option value="exterior">🌎 Exterior</option>
         </select>
         <span className="text-xs text-slate-400">{items.length} instrumentos</span>
         <div className="ml-auto flex items-center gap-3">

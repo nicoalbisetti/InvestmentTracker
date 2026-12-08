@@ -1,0 +1,19 @@
+﻿Extrato de: Ag: 0000 | Conta: 000000-0;;;;;
+Data;Histórico;Docto.;Crédito (R$);Débito (R$);Saldo (R$)
+12/01/2026;PAG JUROS S/CAPITAL PRO*;1001;1.000,00; ;1.040,00
+13/01/2026;PIX ENVIADO;1002; ;1.040,00;0,00
+15/01/2026;PIX RECEBIDO;1003;500,00; ;500,00
+15/01/2026;PRESTACAO DE CRED IMOB;9000001; ;499,00;1,00
+27/03/2026;PIX RECEBIDO;1004;3.000,00; ;3.001,00
+27/03/2026;SAQUE DINHEIRO BANCO 24H;1005; ;1.000,00;2.001,00
+27/03/2026;SAQUE DINHEIRO BANCO 24H;1006; ;1.000,00;1.001,00
+;;;;;
+;;;;;
+Os dados acima tem como base 01/04/2026 às 10:00 e estão sujeitos a alterações.;;;;;
+;;;;;
+;;;;;
+Lançamentos periódicos;;;;;
+Data;Histórico;Docto.;Crédito (R$);Débito (R$);
+;;;;Não há lançamentos disponíveis;;;;
+
+;;Total;0,00;0,00;0,00;

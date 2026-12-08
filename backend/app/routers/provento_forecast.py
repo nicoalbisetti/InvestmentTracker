@@ -20,6 +20,7 @@ MONTHS = list(range(1, 13))
 def get_forecast(
     year: int = Query(default=None),
     type: Optional[str] = None,
+    location: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """Returns instruments with pays_dividends=True and their forecast amounts per month."""
@@ -31,6 +32,8 @@ def get_forecast(
     )
     if type:
         query = query.filter(Instrument.type == type)
+    if location:
+        query = query.filter(Instrument.location == location)
     instruments = query.all()
 
     # Load all forecast rows for this year

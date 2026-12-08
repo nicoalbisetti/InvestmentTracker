@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { CopyPlus, Activity, DollarSign, Loader2, Upload, Globe, Download, ArrowDownCircle } from 'lucide-react';
+import { CopyPlus, Activity, DollarSign, Loader2, Upload, Globe, Download, ArrowDownCircle, Plus } from 'lucide-react';
 import { getPositions, exportPositions, getCustodians, PositionFilters } from '../api/positions';
 import { fmtBRL, fmtPct, fmtDate, fmtUSD, INSTRUMENT_TYPE_LABELS } from '../utils/formatters';
 import { SkeletonTable } from '../components/ui/SkeletonLoader';
 import { getLastFixedIncomeDate } from '../api/importFixedIncome';
 import { rescateTotal } from '../api/instruments';
 import Modal from '../components/ui/Modal';
+import EquityTradeForm from '../components/EquityTradeForm';
+import TransactionFormModal from '../components/TransactionFormModal';
+import { createEquityTrade, EquityTradeCreate, EquityTradeUpdate } from '../api/equityTrades';
 import client from '../api/client';
 
 const TYPE_OPTIONS = Object.entries(INSTRUMENT_TYPE_LABELS).map(([v, l]) => ({ value: v, label: l }));
@@ -58,6 +61,16 @@ export default function Positions() {
     balance_brl: number | null;
     balance_usd: number | null;
   } | null>(null);
+  // Alta de operación (acción/FII) o transacción (resto) desde la fila
+  const [opTarget, setOpTarget] = useState<{
+    id: number;
+    name: string;
+    ticker: string | null;
+    custodian: string;
+    currency: 'BRL' | 'USD';
+    isEquity: boolean;
+  } | null>(null);
+  const [opToast, setOpToast] = useState<string | null>(null);
   const [rescateDate, setRescateDate] = useState<string>('');
   const [rescateLoading, setRescateLoading] = useState(false);
   const [rescateError, setRescateError] = useState<string | null>(null);
@@ -70,6 +83,20 @@ export default function Positions() {
   const load = (f: PositionFilters) => {
     setLoading(true);
     getPositions(f).then(setData).finally(() => setLoading(false));
+  };
+
+  const reloadCurrent = () => {
+    const month = (priceMonth !== currentMonth || filters.status === 'cerrado') ? priceMonth : undefined;
+    const effectiveFilters = priceMonth !== currentMonth ? { ...filters, status: undefined } : filters;
+    load({ ...effectiveFilters, search: search || undefined, month });
+  };
+
+  const handleCreateTrade = async (formData: EquityTradeCreate | EquityTradeUpdate) => {
+    if (!('instrument_id' in formData)) return;
+    const result = await createEquityTrade(formData);
+    setOpTarget(null);
+    setOpToast(`Operación registrada. ${result.recalculated_months} meses recalculados desde ${result.affected_from}`);
+    reloadCurrent();
   };
 
   useEffect(() => {
@@ -317,6 +344,16 @@ export default function Positions() {
         </div>
       </div>
 
+      {/* Operación / transacción registrada desde la fila */}
+      {opToast && (
+        <div className="card">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-emerald-600">{opToast}</span>
+            <button className="text-slate-400 hover:text-slate-600 text-xs" onClick={() => setOpToast(null)}>✕</button>
+          </div>
+        </div>
+      )}
+
       {/* USD rate update result */}
       {usdResult && (
         <div className="card">
@@ -389,6 +426,37 @@ export default function Positions() {
           )}
         </div>
       )}
+
+      {/* Nueva operación (acción/FII) */}
+      <Modal
+        open={!!opTarget && opTarget.isEquity}
+        onClose={() => setOpTarget(null)}
+        title="Nueva Operación"
+        size="md"
+      >
+        {opTarget && opTarget.isEquity && (
+          <EquityTradeForm
+            lockInstrument
+            initialValues={{
+              instrument_id: opTarget.id,
+              instrument_name: opTarget.name,
+              instrument_ticker: opTarget.ticker,
+              instrument_currency: opTarget.currency,
+            }}
+            onSubmit={handleCreateTrade}
+          />
+        )}
+      </Modal>
+
+      {/* Nueva transacción (resto de instrumentos) */}
+      <TransactionFormModal
+        open={!!opTarget && !opTarget.isEquity}
+        onClose={() => setOpTarget(null)}
+        onSaved={() => { setOpToast('Transacción registrada.'); reloadCurrent(); }}
+        fixedInstrument={opTarget && !opTarget.isEquity
+          ? { id: opTarget.id, name: opTarget.name, custodian: opTarget.custodian, currency: opTarget.currency }
+          : null}
+      />
 
       {/* Rescate Total Modal */}
       <Modal
@@ -644,39 +712,51 @@ export default function Positions() {
                           {fmtDate(row.maturity_date)}
                           {nearMaturity && <span className="ml-1 text-xs">⚠️</span>}
                         </td>
-                        {(row.type === 'accion' || row.type === 'fii') && (
-                          <td className="px-3 py-2.5">
-                            <Link
-                              to={`/equity-trades?instrument_id=${row.id}`}
-                              className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
-                            >
-                              Ver operaciones
-                            </Link>
-                          </td>
-                        )}
-                        {row.type === 'renta_fija' && row.status === 'activo' && (
-                          <td className="px-3 py-2.5">
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center gap-2">
                             <button
-                              title="Rescatar total"
-                              className="text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
-                              onClick={() => {
-                                setRescateTarget({
-                                  id: row.id,
-                                  name: row.name,
-                                  custodian: row.custodian,
-                                  balance_brl: row.balance_brl ?? null,
-                                  balance_usd: row.balance_usd ?? null,
-                                });
-                                setRescateDate(new Date().toISOString().split('T')[0]);
-                                setRescateError(null);
-                              }}
+                              title={row.type === 'accion' || row.type === 'fii' ? 'Nueva operación' : 'Nueva transacción'}
+                              className="text-gray-400 hover:text-indigo-500 transition-colors cursor-pointer"
+                              onClick={() => setOpTarget({
+                                id: row.id,
+                                name: row.name,
+                                ticker: row.ticker ?? null,
+                                custodian: row.custodian,
+                                currency: row.currency === 'USD' ? 'USD' : 'BRL',
+                                isEquity: row.type === 'accion' || row.type === 'fii',
+                              })}
                             >
-                              <ArrowDownCircle size={16} />
+                              <Plus size={16} />
                             </button>
-                          </td>
-                        )}
-                        {row.type !== 'accion' && row.type !== 'fii' && row.type !== 'renta_fija' && <td />}
-                        {row.type === 'renta_fija' && row.status !== 'activo' && <td />}
+                            {(row.type === 'accion' || row.type === 'fii') && (
+                              <Link
+                                to={`/equity-trades?instrument_id=${row.id}`}
+                                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
+                              >
+                                Ver operaciones
+                              </Link>
+                            )}
+                            {row.type === 'renta_fija' && row.status === 'activo' && (
+                              <button
+                                title="Rescatar total"
+                                className="text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
+                                onClick={() => {
+                                  setRescateTarget({
+                                    id: row.id,
+                                    name: row.name,
+                                    custodian: row.custodian,
+                                    balance_brl: row.balance_brl ?? null,
+                                    balance_usd: row.balance_usd ?? null,
+                                  });
+                                  setRescateDate(new Date().toISOString().split('T')[0]);
+                                  setRescateError(null);
+                                }}
+                              >
+                                <ArrowDownCircle size={16} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
                       </tr>
                     );
                   })}
